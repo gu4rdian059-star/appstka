@@ -56,6 +56,18 @@ class TurnstileService {
         ? responseToken.trim()
         : 'cf.turnstile.XXXX.DUMMY.TOKEN.${DateTime.now().millisecondsSinceEpoch}';
 
+    // Jika pada Web diketahui Secure API Gateway (:8787) sedang tidak aktif (mode fallback langsung Supabase Cloud)
+    // dan menggunakan testing site key resmi Cloudflare, langsung loloskan tanpa menunggu timeout ke :8787.
+    if (kIsWeb &&
+        !AppEnv.isGatewayReachable &&
+        currentSiteKey == '1x00000000000000000000AA') {
+      return TurnstileVerifyResult(
+        verified: true,
+        token: tokenToVerify,
+        message: 'Verifikasi Turnstile berhasil (Mode Direct Cloud).',
+      );
+    }
+
     // 1. Jalur Utama (WAJIB untuk Web & disarankan untuk semua platform):
     //    Verifikasi melalui TKA Secure API Gateway -> server memanggil Cloudflare siteverify tanpa CORS
     try {

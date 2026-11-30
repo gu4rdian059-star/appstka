@@ -17,7 +17,6 @@ class _SecurityScreenState extends State<SecurityScreen> {
   bool _obscureNew = true;
   bool _obscureConfirm = true;
   bool _biometricEnabled = true;
-  final bool _twoFactorEnabled = true;
 
   bool _hasMin8 = false;
   bool _hasUpperLower = false;
@@ -395,7 +394,9 @@ class _SecurityScreenState extends State<SecurityScreen> {
                             Text(
                               _hasMin8 && _hasUpperLower && _hasSymbolOrNumber
                                   ? 'Kuat'
-                                  : 'Sedang',
+                                  : (_hasMin8 && (_hasUpperLower || _hasSymbolOrNumber))
+                                      ? 'Agak Kuat'
+                                      : 'Belum Kuat',
                               style: TextStyle(
                                 fontSize: 11,
                                 fontWeight: FontWeight.bold,
@@ -403,47 +404,67 @@ class _SecurityScreenState extends State<SecurityScreen> {
                                     _hasMin8 &&
                                         _hasUpperLower &&
                                         _hasSymbolOrNumber
-                                    ? const Color(0xFF062056)
-                                    : Colors.orange,
+                                    ? const Color(0xFF16A34A)
+                                    : (_hasMin8 &&
+                                            (_hasUpperLower ||
+                                                _hasSymbolOrNumber))
+                                        ? const Color(0xFFF59E0B)
+                                        : const Color(0xFFDC2626),
                               ),
                             ),
                           ],
                         ),
                         const SizedBox(height: 6),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Container(
-                                height: 4,
-                                decoration: BoxDecoration(
-                                  color: const Color(0xFF062056),
-                                  borderRadius: BorderRadius.circular(2),
+                        Builder(
+                          builder: (context) {
+                            final isStrong =
+                                _hasMin8 && _hasUpperLower && _hasSymbolOrNumber;
+                            final isMedium = !isStrong &&
+                                _hasMin8 &&
+                                (_hasUpperLower || _hasSymbolOrNumber);
+                            final barColor = isStrong
+                                ? const Color(0xFF16A34A)
+                                : isMedium
+                                    ? const Color(0xFFF59E0B)
+                                    : const Color(0xFFDC2626);
+                            return Row(
+                              children: [
+                                Expanded(
+                                  child: Container(
+                                    height: 4,
+                                    decoration: BoxDecoration(
+                                      color: barColor,
+                                      borderRadius: BorderRadius.circular(2),
+                                    ),
+                                  ),
                                 ),
-                              ),
-                            ),
-                            const SizedBox(width: 4),
-                            Expanded(
-                              child: Container(
-                                height: 4,
-                                decoration: BoxDecoration(
-                                  color: const Color(0xFF062056),
-                                  borderRadius: BorderRadius.circular(2),
+                                const SizedBox(width: 4),
+                                Expanded(
+                                  child: Container(
+                                    height: 4,
+                                    decoration: BoxDecoration(
+                                      color: (isMedium || isStrong)
+                                          ? barColor
+                                          : Colors.grey.shade300,
+                                      borderRadius: BorderRadius.circular(2),
+                                    ),
+                                  ),
                                 ),
-                              ),
-                            ),
-                            const SizedBox(width: 4),
-                            Expanded(
-                              child: Container(
-                                height: 4,
-                                decoration: BoxDecoration(
-                                  color: _hasSymbolOrNumber
-                                      ? const Color(0xFF062056)
-                                      : Colors.grey.shade300,
-                                  borderRadius: BorderRadius.circular(2),
+                                const SizedBox(width: 4),
+                                Expanded(
+                                  child: Container(
+                                    height: 4,
+                                    decoration: BoxDecoration(
+                                      color: isStrong
+                                          ? barColor
+                                          : Colors.grey.shade300,
+                                      borderRadius: BorderRadius.circular(2),
+                                    ),
+                                  ),
                                 ),
-                              ),
-                            ),
-                          ],
+                              ],
+                            );
+                          },
                         ),
                         const SizedBox(height: 8),
                         _buildCheckItem('Minimal 8 karakter', _hasMin8),

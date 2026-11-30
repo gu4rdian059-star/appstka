@@ -1,4 +1,6 @@
+import 'dart:convert';
 import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../config/app_env.dart';
@@ -45,12 +47,64 @@ class SupabaseService {
     }
   }
 
+  /// Memeriksa apakah TKA Secure API Gateway (`http://localhost:8787`) sedang aktif.
+  /// Jika teman tim (Frontend) menjalankan `flutter run -d chrome` tanpa menyalakan Gateway
+  /// (atau tidak sengaja menjalankan Flutter Web di `--web-port=8787`), fungsi ini mengembalikan `false`
+  /// sehingga aplikasi otomatis beralih ke koneksi langsung Supabase Cloud tanpa error `Failed to fetch` / `404`.
+  static Future<bool> _probeGatewayHealth(String gatewayUrl) async {
+    try {
+      if (kIsWeb) {
+        final currentOrigin = Uri.base.origin.toLowerCase();
+        final targetOrigin = Uri.parse(gatewayUrl).origin.toLowerCase();
+        // Jika Flutter Web sendiri dijalankan di port 8787 (--web-port=8787),
+        // maka port 8787 adalah server statis Flutter, BUKAN API Gateway!
+        if (currentOrigin == targetOrigin) {
+          debugPrint(
+            '⚠️ Flutter Web berjalan di port yang sama dengan API Gateway ($currentOrigin). '
+            'Beralih otomatis ke koneksi langsung Supabase Cloud.',
+          );
+          return false;
+        }
+      }
+
+      final resp = await http
+          .get(
+            Uri.parse('$gatewayUrl/health'),
+            headers: const {'Accept': 'application/json'},
+          )
+          .timeout(const Duration(milliseconds: 1200));
+
+      if (resp.statusCode == 200) {
+        final decoded = jsonDecode(resp.body);
+        if (decoded is Map &&
+            decoded['gateway'] == 'TKA Secure API Gateway') {
+          return true;
+        }
+      }
+    } catch (_) {}
+    return false;
+  }
+
   /// Inisialisasi Supabase saat aplikasi Flutter pertama kali dibuka
   /// sekaligus menangani callback OAuth Google (`?code=...` atau `#access_token=...`).
   static Future<void> initialize() async {
     if (_initialized) return;
 
     await AppEnv.load();
+
+    // Pada Web, cek apakah Secure API Gateway (:8787) aktif.
+    // Jika tidak aktif (misal di laptop teman tim Frontend yang baru git pull),
+    // otomatis fallback ke koneksi langsung Supabase Cloud agar Register & Login tetap jalan!
+    if (kIsWeb) {
+      final gatewayUp = await _probeGatewayHealth(AppEnv.apiGatewayUrl);
+      AppEnv.setGatewayReachable(gatewayUp);
+      if (!gatewayUp) {
+        debugPrint(
+          'ℹ️ Local API Gateway (${AppEnv.apiGatewayUrl}) tidak terdeteksi. '
+          'Otomatis terhubung langsung ke Supabase Cloud (${AppEnv.supabaseUrl}).',
+        );
+      }
+    }
 
     if (supabaseAnonKey == 'TEMPEL_ANON_KEY_DI_SINI' ||
         supabaseAnonKey.isEmpty) {

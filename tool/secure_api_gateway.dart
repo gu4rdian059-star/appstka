@@ -1655,23 +1655,34 @@ Future<void> _bridgeRealtimeWebSocket(
 
 Future<Map<String, String>> _loadDotEnv() async {
   final map = <String, String>{};
-  for (final path in ['.env', 'appstka/.env']) {
-    final f = File(path);
-    if (await f.exists()) {
-      for (final raw in await f.readAsLines()) {
-        final line = raw.trim();
-        if (line.isEmpty || line.startsWith('#')) continue;
-        final i = line.indexOf('=');
-        if (i <= 0) continue;
-        final k = line.substring(0, i).trim();
-        var v = line.substring(i + 1).trim();
-        if ((v.startsWith('"') && v.endsWith('"')) ||
-            (v.startsWith("'") && v.endsWith("'"))) {
-          v = v.substring(1, v.length - 1);
+  // Muat .env.example terlebih dahulu sebagai fallback dasar (agar rekan tim yang baru git pull
+  // tetap bisa menjalankan `dart run tool/secure_api_gateway.dart` meski belum membuat `.env`),
+  // lalu timpa dengan `.env` lokal jika tersedia.
+  final fileGroups = [
+    ['.env.example', 'appstka/.env.example'],
+    ['.env', 'appstka/.env'],
+  ];
+  for (final group in fileGroups) {
+    for (final path in group) {
+      final f = File(path);
+      if (await f.exists()) {
+        for (final raw in await f.readAsLines()) {
+          final line = raw.trim();
+          if (line.isEmpty || line.startsWith('#')) continue;
+          final i = line.indexOf('=');
+          if (i <= 0) continue;
+          final k = line.substring(0, i).trim();
+          var v = line.substring(i + 1).trim();
+          if ((v.startsWith('"') && v.endsWith('"')) ||
+              (v.startsWith("'") && v.endsWith("'"))) {
+            v = v.substring(1, v.length - 1);
+          }
+          if (!v.startsWith('your-')) {
+            map[k] = v;
+          }
         }
-        map[k] = v;
+        break;
       }
-      break;
     }
   }
   return map;

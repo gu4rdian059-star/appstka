@@ -228,19 +228,15 @@ class _ResetNewPasswordScreenState extends State<ResetNewPasswordScreen>
     final pass = _passwordController.text;
     final strength = _passwordStrengthScore(pass);
     final strengthLabel = strength <= 1
-        ? 'Lemah'
-        : strength == 2
-            ? 'Cukup'
-            : strength == 3
-                ? 'Baik'
-                : 'Kuat';
+        ? 'Belum Kuat'
+        : strength <= 3
+            ? 'Agak Kuat'
+            : 'Kuat';
     final strengthColor = strength <= 1
         ? const Color(0xFFDC2626)
-        : strength == 2
+        : strength <= 3
             ? const Color(0xFFF59E0B)
-            : strength == 3
-                ? const Color(0xFF2563EB)
-                : const Color(0xFF16A34A);
+            : const Color(0xFF16A34A);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.center,

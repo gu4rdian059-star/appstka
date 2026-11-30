@@ -10,6 +10,22 @@ class AppEnv {
   static bool _loaded = false;
   static final Map<String, String> _localEnv = <String, String>{};
 
+  /// Kredensial Publishable/Anon Supabase Proyek Bersama (sesuai `.env.example`).
+  /// Digunakan secara otomatis sebagai fallback apabila teman tim (Frontend) menjalankan
+  /// aplikasi setelah `git pull` tanpa menyalakan `dart run tool/secure_api_gateway.dart` (:8787).
+  static const String defaultCloudSupabaseUrl =
+      'https://lbjpvbwmctzuhkqdidpt.supabase.co';
+  static const String defaultCloudSupabaseAnonKey =
+      'sb_publishable_hjlSBckeJ06uoUd6BOdTHA_WhNjy8u1';
+
+  /// Menyimpan status apakah TKA Secure API Gateway (`http://localhost:8787`) sedang aktif
+  /// di perangkat saat ini. Diperbarui otomatis saat startup oleh `SupabaseService.initialize()`.
+  static bool _gatewayReachable = kIsWeb;
+  static bool get isGatewayReachable => _gatewayReachable;
+  static void setGatewayReachable(bool reachable) {
+    _gatewayReachable = reachable;
+  }
+
   /// Endpoint proxy gateway lokal/backend untuk menyembunyikan URL & kunci Supabase di browser.
   static String get apiGatewayUrl => _read(
         'API_GATEWAY_URL',
@@ -46,18 +62,27 @@ class AppEnv {
     return fallback;
   }
 
-  /// URL proyek Supabase (TIDAK di-hardcode; pada Web otomatis memakai Gateway jika tidak di-inject).
+  /// URL proyek Supabase:
+  /// - Pada Web dengan Secure API Gateway aktif (:8787), mengarah ke `apiGatewayUrl`.
+  /// - Jika Gateway tidak aktif di laptop teman tim (Frontend), otomatis fallback ke `defaultCloudSupabaseUrl`
+  ///   agar Registrasi & Login tetap berfungsi di port localhost berapa pun.
   static String get supabaseUrl => _read(
         'SUPABASE_URL',
         defineValue: const String.fromEnvironment('SUPABASE_URL'),
-        fallback: kIsWeb ? apiGatewayUrl : '',
+        fallback: (kIsWeb && _gatewayReachable)
+            ? apiGatewayUrl
+            : defaultCloudSupabaseUrl,
       );
 
-  /// Publishable/Anon Key (pada Web digantikan token sesi Gateway sehingga key asli tidak terekspos).
+  /// Publishable/Anon Key:
+  /// - Pada Web dengan Gateway aktif, memakai token placeholder Gateway.
+  /// - Jika Gateway tidak aktif (fallback langsung ke Supabase Cloud), memakai publishable key proyek.
   static String get supabaseAnonKey => _read(
         'SUPABASE_ANON_KEY',
         defineValue: const String.fromEnvironment('SUPABASE_ANON_KEY'),
-        fallback: kIsWeb ? 'tka-gateway-protected-client' : '',
+        fallback: (kIsWeb && _gatewayReachable)
+            ? 'tka-gateway-protected-client'
+            : defaultCloudSupabaseAnonKey,
       );
 
   // ================= GOOGLE OAUTH CONFIGURATION =================
@@ -129,11 +154,13 @@ class AppEnv {
       );
 
   /// Pada Web, style JSON MapTiler disajikan lewat cache RAM Gateway (`/api/map/style.json`)
-  /// agar termuat < 1ms sekaligus tidak mengekspos API key mentah pada URL style.
+  /// jika Gateway aktif, atau fallback ke OpenFreeMap Liberty style jika tanpa Gateway.
   static String get mapTilerStyleUrl => _read(
         'MAPTILER_STYLE_URL',
         defineValue: const String.fromEnvironment('MAPTILER_STYLE_URL'),
-        fallback: kIsWeb ? '$apiGatewayUrl/api/map/style.json' : '',
+        fallback: (kIsWeb && _gatewayReachable)
+            ? '$apiGatewayUrl/api/map/style.json'
+            : 'https://tiles.openfreemap.org/styles/liberty',
       );
 
   /// Pada Web, pengiriman email diarahkan ke endpoint proxy `/brevo/v3/smtp/email`

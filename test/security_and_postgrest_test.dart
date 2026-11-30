@@ -90,6 +90,30 @@ void main() {
       expect(filtered['booking_id'], equals('544b4136-3631-4335-a300-000000000000'));
       expect(filtered['refund_amount'], equals(150000));
     });
+
+    test('Password strength evaluator returns Red (Belum Kuat), Yellow (Agak Kuat), and Green (Kuat)', () {
+      // 1. Belum Kuat (Merah): < 8 karakter atau hanya angka / hanya huruf
+      final weakShort = SecurityGuard.evaluatePasswordStrength('Abc12');
+      expect(weakShort.level, equals(PasswordStrengthLevel.weak));
+      expect(weakShort.label, equals('Belum Kuat'));
+      expect(weakShort.score, equals(1));
+
+      final weakDigitsOnly = SecurityGuard.evaluatePasswordStrength('12345678');
+      expect(weakDigitsOnly.level, equals(PasswordStrengthLevel.weak));
+      expect(weakDigitsOnly.label, equals('Belum Kuat'));
+
+      // 2. Agak Kuat (Kuning): >= 8 karakter dengan 2 jenis karakter (misal huruf kecil + angka)
+      final medium = SecurityGuard.evaluatePasswordStrength('ferdy1234');
+      expect(medium.level, equals(PasswordStrengthLevel.medium));
+      expect(medium.label, equals('Agak Kuat'));
+      expect(medium.score, equals(2));
+
+      // 3. Kuat (Hijau): >= 8 karakter dengan >= 3 jenis karakter (huruf besar + kecil + angka / simbol)
+      final strong = SecurityGuard.evaluatePasswordStrength('Ferdy1234');
+      expect(strong.level, equals(PasswordStrengthLevel.strong));
+      expect(strong.label, equals('Kuat'));
+      expect(strong.score, equals(3));
+    });
   });
 }
 

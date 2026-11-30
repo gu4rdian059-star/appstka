@@ -310,5 +310,119 @@ class SecurityGuard {
     }
     return result;
   }
+
+  // ==================== EVALUASI KEKUATAN KATA SANDI (MERAH / KUNING / HIJAU) ====================
+
+  /// Mengevaluasi tingkat kekuatan kata sandi menjadi 3 level warna garis indikator:
+  /// - [PasswordStrengthLevel.weak]   (Merah  - Belum Kuat): < 8 karakter ATAU hanya 1 jenis karakter (misal hanya angka `12345678` atau huruf saja).
+  /// - [PasswordStrengthLevel.medium] (Kuning - Agak Kuat) : >= 8 karakter dengan kombinasi 2 jenis karakter (misal huruf kecil + angka).
+  /// - [PasswordStrengthLevel.strong] (Hijau  - Kuat)      : >= 8 karakter dengan kombinasi >= 3 jenis karakter (huruf besar, huruf kecil, angka, dan/atau simbol).
+  static PasswordStrengthResult evaluatePasswordStrength(String password) {
+    if (password.isEmpty) {
+      return const PasswordStrengthResult(
+        level: PasswordStrengthLevel.empty,
+        score: 0,
+        progress: 0.0,
+        label: 'Belum Diisi',
+        helperText:
+            'Minimal 8 karakter dengan kombinasi huruf besar, huruf kecil, dan angka/simbol.',
+        hasMinLength: false,
+        hasLetterAndDigit: false,
+        hasUpperOrSymbol: false,
+      );
+    }
+
+    final hasMinLength = password.length >= 8;
+    final hasLower = RegExp(r'[a-z]').hasMatch(password);
+    final hasUpper = RegExp(r'[A-Z]').hasMatch(password);
+    final hasDigit = RegExp(r'[0-9]').hasMatch(password);
+    final hasSymbol = RegExp(r'[^a-zA-Z0-9\s]').hasMatch(password);
+    final hasLetter = hasLower || hasUpper;
+    final hasLetterAndDigit = hasLetter && hasDigit;
+    final hasUpperOrSymbol = (hasUpper && hasLower) || hasSymbol;
+
+    final typeCount = (hasLower ? 1 : 0) +
+        (hasUpper ? 1 : 0) +
+        (hasDigit ? 1 : 0) +
+        (hasSymbol ? 1 : 0);
+
+    if (!hasMinLength || typeCount <= 1) {
+      String hint = 'Gunakan kombinasi huruf dan angka.';
+      if (!hasMinLength) {
+        hint = 'Kurang ${8 - password.length} karakter lagi (minimal 8 karakter).';
+      } else if (!hasLetter) {
+        hint = 'Jangan hanya angka, tambahkan huruf besar & kecil.';
+      } else if (!hasDigit && !hasSymbol) {
+        hint = 'Jangan hanya huruf, tambahkan angka atau simbol.';
+      }
+      return PasswordStrengthResult(
+        level: PasswordStrengthLevel.weak,
+        score: 1,
+        progress: 0.33,
+        label: 'Belum Kuat',
+        helperText: hint,
+        hasMinLength: hasMinLength,
+        hasLetterAndDigit: hasLetterAndDigit,
+        hasUpperOrSymbol: hasUpperOrSymbol,
+      );
+    }
+
+    if (typeCount == 2) {
+      String hint = 'Tambahkan huruf besar atau simbol (!@#\$) agar kuat.';
+      if (!hasDigit) {
+        hint = 'Tambahkan angka (0-9) atau simbol (!@#\$) agar kuat.';
+      }
+      return PasswordStrengthResult(
+        level: PasswordStrengthLevel.medium,
+        score: 2,
+        progress: 0.66,
+        label: 'Agak Kuat',
+        helperText: hint,
+        hasMinLength: hasMinLength,
+        hasLetterAndDigit: hasLetterAndDigit,
+        hasUpperOrSymbol: hasUpperOrSymbol,
+      );
+    }
+
+    return PasswordStrengthResult(
+      level: PasswordStrengthLevel.strong,
+      score: 3,
+      progress: 1.0,
+      label: 'Kuat',
+      helperText: 'Kata sandi sudah kuat dan aman digunakan.',
+      hasMinLength: hasMinLength,
+      hasLetterAndDigit: hasLetterAndDigit,
+      hasUpperOrSymbol: hasUpperOrSymbol,
+    );
+  }
+}
+
+enum PasswordStrengthLevel {
+  empty,
+  weak,
+  medium,
+  strong,
+}
+
+class PasswordStrengthResult {
+  final PasswordStrengthLevel level;
+  final int score; // 0: kosong, 1: merah, 2: kuning, 3: hijau
+  final double progress;
+  final String label;
+  final String helperText;
+  final bool hasMinLength;
+  final bool hasLetterAndDigit;
+  final bool hasUpperOrSymbol;
+
+  const PasswordStrengthResult({
+    required this.level,
+    required this.score,
+    required this.progress,
+    required this.label,
+    required this.helperText,
+    required this.hasMinLength,
+    required this.hasLetterAndDigit,
+    required this.hasUpperOrSymbol,
+  });
 }
 

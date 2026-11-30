@@ -12,16 +12,20 @@ import 'splash_screen.dart';
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await AppEnv.load();
-  // Pada Web, muat MapLibre GL JS self-hosted dari Secure API Gateway (0ms lokal, bebas blokir CSP/CDN unpkg).
-  // maplibre-gl.css sudah dimuat langsung lewat <link rel="stylesheet"> di web/index.html sehingga bebas warning Chrome unused-preload.
-  if (kIsWeb) {
-    MapLibreMap.webLibrarySource = MapLibreJsSource.urls(
-      scriptUrl: '${AppEnv.apiGatewayUrl}/api/map/lib/maplibre-gl.mjs',
-      timeout: const Duration(seconds: 15),
-    );
-  }
   await IndonesiaTimeService.initialize();
   await SupabaseService.initialize();
+  // Pada Web, muat MapLibre GL JS self-hosted dari Secure API Gateway jika aktif (:8787),
+  // atau otomatis fallback ke CDN apabila rekan tim menjalankan Flutter Web tanpa menyalakan Gateway.
+  if (kIsWeb) {
+    MapLibreMap.webLibrarySource = AppEnv.isGatewayReachable
+        ? MapLibreJsSource.urls(
+            scriptUrl: '${AppEnv.apiGatewayUrl}/api/map/lib/maplibre-gl.mjs',
+            timeout: const Duration(seconds: 15),
+          )
+        : const MapLibreJsSource.cdn(
+            timeout: Duration(seconds: 15),
+          );
+  }
   runApp(const MyApp());
 }
 

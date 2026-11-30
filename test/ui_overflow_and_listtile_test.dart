@@ -6,6 +6,7 @@ import 'package:appstka/orders/orders_screen.dart';
 import 'package:appstka/payment/payment_method_screen.dart';
 import 'package:appstka/payment/transaction_status_screen.dart';
 import 'package:appstka/profile/profile_screen.dart';
+import 'package:appstka/register/register_screen.dart';
 import 'package:appstka/services/user_db_service.dart';
 import 'package:appstka/tickets/eticket_boarding_pass_screen.dart';
 import 'package:appstka/tickets/my_tickets_screen.dart';
@@ -230,6 +231,33 @@ void main() {
       tester,
       const AntarKotaScreen(),
     );
+  });
+
+  testWidgets('RegisterScreen password strength line transitions Red -> Yellow -> Green at 375x667', (
+    tester,
+  ) async {
+    await pumpAtIphoneSeAndCheckZeroErrors(
+      tester,
+      const RegisterScreen(),
+    );
+
+    final passField = find.byKey(const Key('register_password_field'));
+    expect(passField, findsOneWidget);
+
+    // 1. Belum Kuat (Merah): hanya angka 12345678
+    await tester.enterText(passField, '12345678');
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(find.text('Belum Kuat'), findsOneWidget);
+
+    // 2. Agak Kuat (Kuning): huruf kecil + angka
+    await tester.enterText(passField, 'ferdy1234');
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(find.text('Agak Kuat'), findsOneWidget);
+
+    // 3. Kuat (Hijau): huruf besar + huruf kecil + angka
+    await tester.enterText(passField, 'Ferdy1234');
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(find.text('Kuat'), findsOneWidget);
   });
 }
 

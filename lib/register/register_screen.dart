@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../login/login_screen.dart';
 import '../services/auth_service.dart';
+import '../services/security_guard.dart';
 
 class RegisterScreen extends StatefulWidget {
   const RegisterScreen({super.key});
@@ -80,6 +81,14 @@ class _RegisterScreenState extends State<RegisterScreen>
 
     if (password.length < 8) {
       _showWarning('Kata sandi minimal 8 karakter.');
+      return;
+    }
+
+    final strength = SecurityGuard.evaluatePasswordStrength(password);
+    if (strength.level == PasswordStrengthLevel.weak) {
+      _showWarning(
+        'Kata sandi masih belum kuat. ${strength.helperText}',
+      );
       return;
     }
 
@@ -380,23 +389,33 @@ class _RegisterScreenState extends State<RegisterScreen>
                 _buildAnimatedField(
                   intervalStart: 0.40,
                   intervalEnd: 0.75,
-                  child: _buildFormField(
-                    label: 'Kata Sandi',
-                    hint: 'Masukkan kata sandi',
-                    icon: Icons.lock_outline_rounded,
-                    controller: _passwordController,
-                    obscure: _obscurePassword,
-                    suffix: IconButton(
-                      icon: Icon(
-                        _obscurePassword
-                            ? Icons.visibility_off_outlined
-                            : Icons.visibility_outlined,
-                        color: const Color(0xFF9EA3AE),
-                        size: 20,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _buildFormField(
+                        fieldKey: const Key('register_password_field'),
+                        label: 'Kata Sandi',
+                        hint: 'Masukkan kata sandi',
+                        icon: Icons.lock_outline_rounded,
+                        controller: _passwordController,
+                        obscure: _obscurePassword,
+                        borderColor: _passwordBorderColor(),
+                        onChanged: (_) => setState(() {}),
+                        suffix: IconButton(
+                          icon: Icon(
+                            _obscurePassword
+                                ? Icons.visibility_off_outlined
+                                : Icons.visibility_outlined,
+                            color: const Color(0xFF9EA3AE),
+                            size: 20,
+                          ),
+                          onPressed: () => setState(
+                            () => _obscurePassword = !_obscurePassword,
+                          ),
+                        ),
                       ),
-                      onPressed: () =>
-                          setState(() => _obscurePassword = !_obscurePassword),
-                    ),
+                      _buildPasswordStrengthIndicator(),
+                    ],
                   ),
                 ),
 
@@ -406,25 +425,34 @@ class _RegisterScreenState extends State<RegisterScreen>
                 _buildAnimatedField(
                   intervalStart: 0.50,
                   intervalEnd: 0.85,
-                  child: _buildFormField(
-                    label: 'Konfirmasi Kata Sandi',
-                    hint: 'Ulangi kata sandi',
-                    icon: Icons.lock_reset_rounded,
-                    controller: _confirmPasswordController,
-                    obscure: _obscureConfirmPassword,
-                    suffix: IconButton(
-                      icon: Icon(
-                        _obscureConfirmPassword
-                            ? Icons.visibility_off_outlined
-                            : Icons.visibility_outlined,
-                        color: const Color(0xFF9EA3AE),
-                        size: 20,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _buildFormField(
+                        fieldKey: const Key('register_confirm_password_field'),
+                        label: 'Konfirmasi Kata Sandi',
+                        hint: 'Ulangi kata sandi',
+                        icon: Icons.lock_reset_rounded,
+                        controller: _confirmPasswordController,
+                        obscure: _obscureConfirmPassword,
+                        borderColor: _confirmPasswordBorderColor(),
+                        onChanged: (_) => setState(() {}),
+                        suffix: IconButton(
+                          icon: Icon(
+                            _obscureConfirmPassword
+                                ? Icons.visibility_off_outlined
+                                : Icons.visibility_outlined,
+                            color: const Color(0xFF9EA3AE),
+                            size: 20,
+                          ),
+                          onPressed: () => setState(
+                            () => _obscureConfirmPassword =
+                                !_obscureConfirmPassword,
+                          ),
+                        ),
                       ),
-                      onPressed: () => setState(
-                        () =>
-                            _obscureConfirmPassword = !_obscureConfirmPassword,
-                      ),
-                    ),
+                      _buildConfirmPasswordIndicator(),
+                    ],
                   ),
                 ),
 
@@ -567,7 +595,237 @@ class _RegisterScreenState extends State<RegisterScreen>
     );
   }
 
+  Color? _passwordBorderColor() {
+    final pass = _passwordController.text;
+    if (pass.isEmpty) return null;
+    final strength = SecurityGuard.evaluatePasswordStrength(pass);
+    switch (strength.level) {
+      case PasswordStrengthLevel.weak:
+        return const Color(0xFFDC2626); // Merah
+      case PasswordStrengthLevel.medium:
+        return const Color(0xFFF59E0B); // Kuning
+      case PasswordStrengthLevel.strong:
+        return const Color(0xFF16A34A); // Hijau
+      case PasswordStrengthLevel.empty:
+        return null;
+    }
+  }
+
+  Color? _confirmPasswordBorderColor() {
+    final confirm = _confirmPasswordController.text;
+    if (confirm.isEmpty) return null;
+    return confirm == _passwordController.text
+        ? const Color(0xFF16A34A)
+        : const Color(0xFFDC2626);
+  }
+
+  /// Garis indikator kekuatan kata sandi di bawah input Kata Sandi:
+  /// - Belum Kuat : Garis Merah (#DC2626)
+  /// - Agak Kuat  : Garis Kuning (#F59E0B)
+  /// - Sudah Kuat : Garis Hijau (#16A34A)
+  Widget _buildPasswordStrengthIndicator() {
+    final pass = _passwordController.text;
+    final strength = SecurityGuard.evaluatePasswordStrength(pass);
+
+    final Color activeColor;
+    switch (strength.level) {
+      case PasswordStrengthLevel.weak:
+        activeColor = const Color(0xFFDC2626); // Merah
+        break;
+      case PasswordStrengthLevel.medium:
+        activeColor = const Color(0xFFF59E0B); // Kuning
+        break;
+      case PasswordStrengthLevel.strong:
+        activeColor = const Color(0xFF16A34A); // Hijau
+        break;
+      case PasswordStrengthLevel.empty:
+        activeColor = const Color(0xFFE2E8F0);
+        break;
+    }
+
+    const inactiveColor = Color(0xFFE2E8F0);
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // 3 Segmen Garis Kekuatan Kata Sandi (Merah -> Kuning -> Hijau)
+          Row(
+            key: const Key('password_strength_bar'),
+            children: [
+              Expanded(
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 220),
+                  height: 5,
+                  decoration: BoxDecoration(
+                    color: strength.score >= 1 ? activeColor : inactiveColor,
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 220),
+                  height: 5,
+                  decoration: BoxDecoration(
+                    color: strength.score >= 2 ? activeColor : inactiveColor,
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 220),
+                  height: 5,
+                  decoration: BoxDecoration(
+                    color: strength.score >= 3 ? activeColor : inactiveColor,
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Expanded(
+                child: Text(
+                  strength.helperText,
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    color: pass.isEmpty
+                        ? const Color(0xFF64748B)
+                        : activeColor,
+                    fontWeight:
+                        pass.isEmpty ? FontWeight.w400 : FontWeight.w600,
+                  ),
+                ),
+              ),
+              if (pass.isNotEmpty) ...[
+                const SizedBox(width: 8),
+                Container(
+                  key: const Key('password_strength_label'),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: activeColor.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Text(
+                    strength.label,
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w800,
+                      color: activeColor,
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+          if (pass.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              children: [
+                _buildRuleChip('8+ Karakter', strength.hasMinLength),
+                _buildRuleChip('Huruf & Angka', strength.hasLetterAndDigit),
+                _buildRuleChip(
+                  'Huruf Besar / Simbol',
+                  strength.hasUpperOrSymbol,
+                ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildRuleChip(String label, bool fulfilled) {
+    final color =
+        fulfilled ? const Color(0xFF16A34A) : const Color(0xFF94A3B8);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(
+          fulfilled
+              ? Icons.check_circle_rounded
+              : Icons.radio_button_unchecked_rounded,
+          size: 13,
+          color: color,
+        ),
+        const SizedBox(width: 4),
+        Text(
+          label,
+          style: TextStyle(
+            fontSize: 10.5,
+            fontWeight: fulfilled ? FontWeight.w700 : FontWeight.w500,
+            color: color,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildConfirmPasswordIndicator() {
+    final confirm = _confirmPasswordController.text;
+    if (confirm.isEmpty) return const SizedBox.shrink();
+
+    final isMatch = confirm == _passwordController.text;
+    final color = isMatch ? const Color(0xFF16A34A) : const Color(0xFFDC2626);
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          AnimatedContainer(
+            duration: const Duration(milliseconds: 220),
+            height: 4,
+            width: double.infinity,
+            decoration: BoxDecoration(
+              color: color,
+              borderRadius: BorderRadius.circular(4),
+            ),
+          ),
+          const SizedBox(height: 5),
+          Row(
+            children: [
+              Icon(
+                isMatch ? Icons.check_circle_rounded : Icons.error_rounded,
+                size: 13,
+                color: color,
+              ),
+              const SizedBox(width: 5),
+              Expanded(
+                child: Text(
+                  isMatch
+                      ? 'Konfirmasi kata sandi cocok.'
+                      : 'Konfirmasi kata sandi belum cocok.',
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w600,
+                    color: color,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildFormField({
+    Key? fieldKey,
     required String label,
     required String hint,
     required IconData icon,
@@ -575,6 +833,8 @@ class _RegisterScreenState extends State<RegisterScreen>
     bool obscure = false,
     Widget? suffix,
     TextInputType? keyboardType,
+    Color? borderColor,
+    ValueChanged<String>? onChanged,
   }) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -588,16 +848,22 @@ class _RegisterScreenState extends State<RegisterScreen>
           ),
         ),
         const SizedBox(height: 7),
-        Container(
+        AnimatedContainer(
+          duration: const Duration(milliseconds: 200),
           decoration: BoxDecoration(
             color: const Color(0xFFFAFAFC),
             borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: const Color(0xFFE2E6EE)),
+            border: Border.all(
+              color: borderColor ?? const Color(0xFFE2E6EE),
+              width: borderColor != null ? 1.5 : 1.0,
+            ),
           ),
           child: TextField(
+            key: fieldKey,
             controller: controller,
             obscureText: obscure,
             keyboardType: keyboardType,
+            onChanged: onChanged,
             style: const TextStyle(fontSize: 13.5, color: Color(0xFF062056)),
             decoration: InputDecoration(
               border: InputBorder.none,
