@@ -360,101 +360,115 @@ class _SplashScreenState extends State<SplashScreen>
                   curve: Curves.easeOut,
                 ).transform(t);
 
-                return Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    // Area Logo & Animasi Kereta
-                    SizedBox(
-                      width: _logoWidth,
-                      height: trainHeight + tkaTextHeight,
-                      child: Stack(
-                        clipBehavior: Clip.none,
-                        alignment: Alignment.topCenter,
-                        children: [
-                          Positioned.fill(
-                            child: CustomPaint(
-                              painter: _TrainEffectsPainter(
-                                progress: t,
-                                ambientProgress: ambientT,
-                                trainDx: trainDx,
-                                trainDy: trainDy,
-                                logoWidth: _logoWidth,
-                                trainHeight: trainHeight,
-                                tkaTextHeight: tkaTextHeight,
-                                maxSlideDistance: maxSlideDistance,
-                                smokeParticles: _smokeParticles,
-                                sparkParticles: _sparkParticles,
-                                speedLines: _speedLines,
-                                ambientSparkles: _ambientSparkles,
-                                computeTrainDx: (time) => _computeTrainOffsetX(
-                                  time,
-                                  maxSlideDistance,
-                                ),
-                              ),
-                            ),
-                          ),
-
-                          // Bagian Bawah Logo: "TKA" (Muncul saat kereta berhenti di tengah)
-                          Positioned(
-                            top: trainHeight,
-                            width: _logoWidth,
-                            height: tkaTextHeight,
-                            child: Opacity(
-                              opacity: tkaOpacity.clamp(0.0, 1.0),
-                              child: Transform.translate(
-                                offset: Offset(0.0, 16.0 * (1.0 - tkaProgress)),
-                                child: Transform.scale(
-                                  scale: 0.86 + (0.14 * tkaProgress),
+                return LayoutBuilder(
+                  builder: (context, constraints) {
+                    return SingleChildScrollView(
+                      physics: const ClampingScrollPhysics(),
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(
+                          minHeight: math.max(0.0, constraints.maxHeight),
+                        ),
+                        child: Center(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              // Area Logo & Animasi Kereta
+                              SizedBox(
+                                width: _logoWidth,
+                                height: trainHeight + tkaTextHeight,
+                                child: Stack(
+                                  clipBehavior: Clip.none,
                                   alignment: Alignment.topCenter,
-                                  child: Image.asset(
-                                    'assets/images/logo_tka_text.png',
-                                    width: _logoWidth,
-                                    height: tkaTextHeight,
-                                    fit: BoxFit.contain,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
+                                  children: [
+                                    Positioned.fill(
+                                      child: CustomPaint(
+                                        painter: _TrainEffectsPainter(
+                                          progress: t,
+                                          ambientProgress: ambientT,
+                                          trainDx: trainDx,
+                                          trainDy: trainDy,
+                                          logoWidth: _logoWidth,
+                                          trainHeight: trainHeight,
+                                          tkaTextHeight: tkaTextHeight,
+                                          maxSlideDistance: maxSlideDistance,
+                                          smokeParticles: _smokeParticles,
+                                          sparkParticles: _sparkParticles,
+                                          speedLines: _speedLines,
+                                          ambientSparkles: _ambientSparkles,
+                                          computeTrainDx: (time) => _computeTrainOffsetX(
+                                            time,
+                                            maxSlideDistance,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
 
-                          // Bagian Atas Logo: Kereta yang meluncur dari kiri ke tengah
-                          Positioned(
-                            top: 0,
-                            width: _logoWidth,
-                            height: trainHeight,
-                            child: Transform.translate(
-                              offset: Offset(trainDx, trainDy),
-                              child: Transform.rotate(
-                                angle: trainPitch,
-                                alignment: Alignment.bottomCenter,
-                                child: Transform.scale(
-                                  scaleX: scaleX,
-                                  scaleY: scaleY,
-                                  alignment: Alignment.bottomCenter,
-                                  child: Image.asset(
-                                    'assets/images/logo_train.png',
-                                    width: _logoWidth,
-                                    height: trainHeight,
-                                    fit: BoxFit.contain,
-                                  ),
+                                    // Bagian Bawah Logo: "TKA" (Muncul saat kereta berhenti di tengah)
+                                    Positioned(
+                                      top: trainHeight,
+                                      width: _logoWidth,
+                                      height: tkaTextHeight,
+                                      child: Opacity(
+                                        opacity: tkaOpacity.clamp(0.0, 1.0),
+                                        child: Transform.translate(
+                                          offset: Offset(0.0, 16.0 * (1.0 - tkaProgress)),
+                                          child: Transform.scale(
+                                            scale: 0.86 + (0.14 * tkaProgress),
+                                            alignment: Alignment.topCenter,
+                                            child: Image.asset(
+                                              'assets/images/logo_tka_text.png',
+                                              width: _logoWidth,
+                                              height: tkaTextHeight,
+                                              fit: BoxFit.contain,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+
+                                    // Bagian Atas Logo: Kereta yang meluncur dari kiri ke tengah
+                                    Positioned(
+                                      top: 0,
+                                      width: _logoWidth,
+                                      height: trainHeight,
+                                      child: Transform.translate(
+                                        offset: Offset(trainDx, trainDy),
+                                        child: Transform.rotate(
+                                          angle: trainPitch,
+                                          alignment: Alignment.bottomCenter,
+                                          child: Transform.scale(
+                                            scaleX: scaleX,
+                                            scaleY: scaleY,
+                                            alignment: Alignment.bottomCenter,
+                                            child: Image.asset(
+                                              'assets/images/logo_train.png',
+                                              width: _logoWidth,
+                                              height: trainHeight,
+                                              fit: BoxFit.contain,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
-                            ),
+
+                              const SizedBox(height: 28),
+
+                              // 4. Animasi Judul "Tiket Kereta Api" yang Ringan, Halus & Menarik Perhatian
+                              _buildLightweightAttractiveTitle(t, ambientT),
+
+                              const SizedBox(height: 10),
+
+                              // 5. Animasi Keterangan dengan Highlight Kata Kunci yang Halus
+                              _buildLightweightAttractiveSubtitle(t, ambientT),
+                            ],
                           ),
-                        ],
+                        ),
                       ),
-                    ),
-
-                    const SizedBox(height: 28),
-
-                    // 4. Animasi Judul "Tiket Kereta Api" yang Ringan, Halus & Menarik Perhatian
-                    _buildLightweightAttractiveTitle(t, ambientT),
-
-                    const SizedBox(height: 10),
-
-                    // 5. Animasi Keterangan dengan Highlight Kata Kunci yang Halus
-                    _buildLightweightAttractiveSubtitle(t, ambientT),
-                  ],
+                    );
+                  },
                 );
               },
             ),

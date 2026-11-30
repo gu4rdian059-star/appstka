@@ -17,6 +17,20 @@ Future<void> main(List<String> args) async {
   if (alreadyUp) {
     stdout.writeln('✅ TKA Remote Dart Backend sudah aktif di http://localhost:8787');
   } else {
+    final dotDartTool = Directory('remote_backend/.dart_tool');
+    if (!dotDartTool.existsSync()) {
+      stdout.writeln('📦 Menyiapkan dependensi remote_backend (dart pub get)...');
+      final pubGetRes = await Process.run(
+        Platform.resolvedExecutable,
+        ['pub', 'get'],
+        workingDirectory: 'remote_backend',
+        runInShell: Platform.isWindows,
+      );
+      if (pubGetRes.exitCode != 0) {
+        stderr.writeln('⚠️ Catatan dart pub get: ${pubGetRes.stderr}');
+      }
+    }
+
     stdout.writeln('🛡️  Menyalakan TKA Remote Dart Backend (remote_backend/bin/server.dart)...');
     backendProc = await Process.start(
       Platform.resolvedExecutable,
