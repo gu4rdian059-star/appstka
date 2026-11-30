@@ -1,10 +1,9 @@
-import 'dart:convert';
 import 'package:flutter/foundation.dart';
-import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../config/app_env.dart';
 import 'auth_service.dart';
+import 'remote_backend_service.dart';
 import 'session_service.dart';
 
 class SupabaseService {
@@ -19,10 +18,11 @@ class SupabaseService {
   /// Menyimpan apakah URL awal saat aplikasi dibuka mengandung parameter callback OAuth (?code=...)
   static bool launchedFromOAuthCallback = false;
 
-  /// URL proyek Supabase (dibaca dari .env via AppEnv)
+  /// URL proyek Supabase (diarahkan ke Remote Dart Backend / Gateway jika aktif,
+  /// atau failover ke Supabase Cloud dengan Publishable Key untuk operasi RLS standar)
   static String get supabaseUrl => AppEnv.supabaseUrl;
 
-  /// Kunci Anon / Publishable Key (dibaca dari .env via AppEnv)
+  /// Kunci Publishable Key Supabase (aman untuk operasi user-scoped dengan RLS)
   static String get supabaseAnonKey => AppEnv.supabaseAnonKey;
 
   static bool get isInitialized => _initialized;
@@ -47,56 +47,28 @@ class SupabaseService {
     }
   }
 
-  /// Memeriksa apakah TKA Secure API Gateway (`http://localhost:8787`) sedang aktif.
-  /// Pada Web, aplikasi WAJIB melewati Secure API Gateway agar URL asli `https://*.supabase.co`
-  /// tidak pernah terekspos ke publik di tab Network DevTools browser.
-  static Future<bool> _probeGatewayHealth(String gatewayUrl) async {
-    try {
-      final resp = await http
-          .get(
-            Uri.parse('$gatewayUrl/health'),
-            headers: const {'Accept': 'application/json'},
-          )
-          .timeout(const Duration(milliseconds: 1500));
-
-      if (resp.statusCode == 200) {
-        final decoded = jsonDecode(resp.body);
-        if (decoded is Map &&
-            decoded['gateway'] == 'TKA Secure API Gateway') {
-          return true;
-        }
-      }
-    } catch (_) {}
-    return false;
-  }
-
   /// Inisialisasi Supabase saat aplikasi Flutter pertama kali dibuka
-  /// sekaligus menangani callback OAuth Google (`?code=...` atau `#access_token=...`).
+  /// sekaligus memeriksa ketersediaan Remote Dart Backend dan menangani callback OAuth Google.
   static Future<void> initialize() async {
     if (_initialized) return;
 
     await AppEnv.load();
 
-    // Pada Web, cek status Secure API Gateway (:8787), namun JANGAN PERNAH fallback
-    // ke URL publik `https://*.supabase.co` agar URL Supabase tidak bocor di tab Network browser!
-    if (kIsWeb) {
-      final gatewayUp = await _probeGatewayHealth(AppEnv.apiGatewayUrl);
-      AppEnv.setGatewayReachable(gatewayUp);
-      if (!gatewayUp) {
-        debugPrint(
-          '⚠️ TKA Secure API Gateway (${AppEnv.apiGatewayUrl}) belum menyala di perangkat ini! '
-          'Jalankan "dart run tool/run_dev.dart" atau ".\\run_tka.bat" (atau tekan F5 di VS Code) '
-          'agar Gateway otomatis aktif dan URL Supabase tetap tersembunyi (tidak ke public).',
-        );
-      }
+    // Periksa apakah Remote Dart Backend / Local Gateway sedang aktif
+    final gatewayUp = await RemoteBackendService.checkHealth(
+      AppEnv.remoteBackendUrl,
+    );
+    AppEnv.setGatewayReachable(gatewayUp);
+    if (!gatewayUp) {
+      debugPrint(
+        'ℹ️ Remote Dart Backend (${AppEnv.remoteBackendUrl}) sedang tidak terjangkau. '
+        'Mengaktifkan Automatic Cloud Failover khusus untuk operasi RLS yang diizinkan.',
+      );
     }
 
     if (supabaseAnonKey == 'TEMPEL_ANON_KEY_DI_SINI' ||
         supabaseAnonKey.isEmpty) {
-      debugPrint(
-        '⚠️ Supabase Anon Key belum diisi di .env. '
-        'Aplikasi berjalan dengan mode fallback lokal.',
-      );
+      debugPrint('⚠️ SUPABASE_PUBLISHABLE_KEY belum dikonfigurasi.');
       return;
     }
 
@@ -117,16 +89,13 @@ class SupabaseService {
         debug: false,
       );
       _initialized = true;
-      debugPrint('✅ Supabase berhasil terhubung: $supabaseUrl');
+      debugPrint('✅ Supabase client terinisialisasi melalui: $supabaseUrl');
 
       final hadPendingOAuth = await consumePendingGoogleOAuth();
 
       // Jika di URL awal ada ?code=... namun sesi belum tertukar otomatis, tukar secara eksplisit
       if (hasOAuthCodeBeforeInit && client.auth.currentUser == null) {
         try {
-          debugPrint(
-            '🔄 Menukar kode OAuth Google dari URL awal: $initialUri',
-          );
           await client.auth.getSessionFromUrl(initialUri);
         } catch (e) {
           debugPrint('ℹ️ Catatan getSessionFromUrl saat startup: $e');
@@ -141,9 +110,6 @@ class SupabaseService {
           (hasOAuthCodeBeforeInit || hadPendingOAuth || isGoogleProvider)) {
         await AuthService.syncGoogleUserSession(currentUser);
         initialOAuthUserName = await SessionService.getUserName();
-        debugPrint(
-          '✅ Redirect Google OAuth berhasil! Langsung membuka Beranda untuk: $initialOAuthUserName',
-        );
       }
     } catch (e) {
       debugPrint('❌ Gagal inisialisasi Supabase: $e');

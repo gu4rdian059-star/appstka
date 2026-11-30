@@ -1,0 +1,16 @@
+name: tka_remote_backend
+description: "TKA Secure API Gateway — Production Remote Dart Backend (Dart Native)"
+publish_to: 'none'
+version: 1.0.0
+
+environment:
+  sdk: ^3.7.0
+
+dependencies:
+  crypto: ^3.0.6
+  http: ^1.3.0
+
+dev_dependencies:
+  lints: ^5.0.0
+  test: any
+

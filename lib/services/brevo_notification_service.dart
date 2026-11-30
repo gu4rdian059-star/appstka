@@ -1,10 +1,9 @@
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
-import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
-import '../config/app_env.dart';
 import '../models/tracking_models.dart';
 import 'indonesia_time_service.dart';
+import 'remote_backend_service.dart';
 import 'security_guard.dart';
 import 'session_service.dart';
 import 'supabase_service.dart';
@@ -301,7 +300,8 @@ class BrevoNotificationService {
     );
   }
 
-  /// Kirim email transaksi menggunakan Brevo API v3 (`/v3/smtp/email`).
+  /// Kirim email transaksi melalui Remote Dart Backend (`/brevo/v3/smtp/email`).
+  /// Client tidak pernah memegang `BREVO_API_KEY`.
   static Future<({String status, String? messageId, String? error})>
       _sendViaBrevo({
     required String recipientEmail,
@@ -313,19 +313,17 @@ class BrevoNotificationService {
     String? trainNumber,
     required String dedupKey,
   }) async {
-    final apiKey = AppEnv.brevoApiKey;
-    if (apiKey.isEmpty) {
-      return (
-        status: 'SKIPPED',
-        messageId: null,
-        error: 'BREVO_API_KEY belum diatur di .env',
-      );
-    }
-
     final timestampWib = IndonesiaTimeService.formatDateTime(
       DateTime.now().toUtc(),
       withSeconds: true,
     );
+
+    final safeTitle = SecurityGuard.escapeHtml(title);
+    final safeMessage = SecurityGuard.escapeHtml(message);
+    final safeTrainName =
+        trainName != null ? SecurityGuard.escapeHtml(trainName) : null;
+    final safeTrainNumber = SecurityGuard.escapeHtml(trainNumber ?? '-');
+    final safeDedupKey = SecurityGuard.escapeHtml(dedupKey);
 
     final htmlBody = '''
 <div style="font-family:Segoe UI,Arial,sans-serif;max-width:560px;margin:0 auto;border:1px solid #e2e8f0;border-radius:14px;overflow:hidden;">
@@ -334,64 +332,29 @@ class BrevoNotificationService {
     <h2 style="margin:6px 0 0;font-size:18px;">TKA Rail Live Tracking</h2>
   </div>
   <div style="padding:20px 24px;color:#1e293b;background:#ffffff;">
-    <h3 style="margin:0 0 10px;color:#062056;font-size:16px;">$title</h3>
-    <p style="margin:0 0 16px;line-height:1.6;font-size:14px;">$message</p>
-    ${trainName != null ? '<div style="background:#f8fafc;border-left:4px solid #F26716;padding:12px 14px;border-radius:6px;font-size:13px;margin-bottom:14px;"><strong>Kereta:</strong> $trainName (${trainNumber ?? "-"})<br/><strong>Waktu Indonesia:</strong> $timestampWib</div>' : ''}
+    <h3 style="margin:0 0 10px;color:#062056;font-size:16px;">$safeTitle</h3>
+    <p style="margin:0 0 16px;line-height:1.6;font-size:14px;">$safeMessage</p>
+    ${safeTrainName != null ? '<div style="background:#f8fafc;border-left:4px solid #F26716;padding:12px 14px;border-radius:6px;font-size:13px;margin-bottom:14px;"><strong>Kereta:</strong> $safeTrainName ($safeTrainNumber)<br/><strong>Waktu Indonesia:</strong> $timestampWib</div>' : ''}
     <div style="font-size:11px;color:#64748b;border-top:1px solid #f1f5f9;padding-top:12px;">
-      Notifikasi ini dikirim otomatis melalui Brevo untuk layanan TKA Mobile.<br/>
-      ID Kejadian (Anti-Duplikat): <code>$dedupKey</code>
+      Notifikasi ini dikirim otomatis melalui sistem TKA Rail.<br/>
+      ID Kejadian (Anti-Duplikat): <code>$safeDedupKey</code>
     </div>
   </div>
 </div>
 ''';
 
-    try {
-      final resp = await http
-          .post(
-            Uri.parse('https://api.brevo.com/v3/smtp/email'),
-            headers: {
-              'accept': 'application/json',
-              'content-type': 'application/json',
-              'api-key': apiKey,
-            },
-            body: jsonEncode({
-              'sender': {
-                'name': AppEnv.brevoSenderName,
-                'email': AppEnv.brevoSenderEmail,
-              },
-              'to': [
-                {
-                  'email': recipientEmail,
-                  'name': recipientName,
-                }
-              ],
-              'subject': '[TKA ${eventType.shortTag}] $title',
-              'htmlContent': htmlBody,
-            }),
-          )
-          .timeout(const Duration(seconds: 12));
+    final res = await RemoteBackendService.sendTransactionalEmail(
+      recipientEmail: recipientEmail,
+      recipientName: recipientName,
+      subject: '[TKA Rail] [${eventType.shortTag}] $title',
+      htmlContent: htmlBody,
+      idempotencyKey: dedupKey,
+    );
 
-      if (resp.statusCode >= 200 && resp.statusCode < 300) {
-        final decoded = jsonDecode(resp.body);
-        return (
-          status: 'SENT',
-          messageId: decoded['messageId']?.toString(),
-          error: null,
-        );
-      }
-
-      return (
-        status: 'FAILED',
-        messageId: null,
-        error: 'HTTP ${resp.statusCode}: ${resp.body}',
-      );
-    } catch (e) {
-      return (
-        status: 'FAILED',
-        messageId: null,
-        error: e.toString(),
-      );
+    if (res.success) {
+      return (status: 'SENT', messageId: res.messageId, error: null);
     }
+    return (status: 'FAILED', messageId: null, error: res.error);
   }
 
   /// Tandai satu notifikasi telah dibaca.
@@ -432,24 +395,16 @@ class BrevoNotificationService {
 
   // ================= TRANSACTIONAL EMAIL DISPATCH METHODS =================
 
-  /// Kirim email kustom langsung via Brevo Transactional API v3 (`/v3/smtp/email`).
+  /// Kirim email transaksional melalui Remote Dart Backend (`/brevo/v3/smtp/email`).
+  /// Aplikasi Flutter tidak pernah mengakses `api.brevo.com` secara langsung dan tidak menyimpan `BREVO_API_KEY`.
   static Future<({bool success, String? messageId, String? error})>
       sendCustomEmail({
     required String recipientEmail,
     String? recipientName,
     required String subject,
     required String htmlContent,
+    String? idempotencyKey,
   }) async {
-    final apiKey = AppEnv.brevoApiKey;
-    if (!kIsWeb && apiKey.isEmpty) {
-      debugPrint('⚠️ [Brevo] BREVO_API_KEY belum dikonfigurasi di file .env.');
-      return (
-        success: false,
-        messageId: null,
-        error: 'BREVO_API_KEY belum dikonfigurasi di file .env',
-      );
-    }
-
     final cleanRecipient = SecurityGuard.sanitizeEmail(recipientEmail);
     if (cleanRecipient.isEmpty) {
       return (
@@ -459,85 +414,19 @@ class BrevoNotificationService {
       );
     }
 
-    final targetName = (recipientName != null && recipientName.trim().isNotEmpty)
-        ? SecurityGuard.sanitizeText(recipientName, maxLength: 80)
-        : cleanRecipient.split('@').first;
+    final targetName =
+        (recipientName != null && recipientName.trim().isNotEmpty)
+            ? SecurityGuard.sanitizeText(recipientName, maxLength: 80)
+            : cleanRecipient.split('@').first;
     final safeSubject = SecurityGuard.sanitizeText(subject, maxLength: 160);
-    final payloadJson = jsonEncode({
-      'sender': {
-        'name': AppEnv.brevoSenderName,
-        'email': AppEnv.brevoSenderEmail,
-      },
-      'to': [
-        {
-          'email': cleanRecipient,
-          'name': targetName,
-        }
-      ],
-      'subject': safeSubject,
-      'htmlContent': htmlContent,
-    });
 
-    // 1. Jika di Web dan Secure API Gateway (:8787) sedang aktif, kirim lewat Gateway dulu
-    if (kIsWeb && AppEnv.isGatewayReachable) {
-      try {
-        final gwResp = await http
-            .post(
-              Uri.parse('${AppEnv.apiGatewayUrl}/brevo/v3/smtp/email'),
-              headers: const {
-                'accept': 'application/json',
-                'content-type': 'application/json',
-              },
-              body: payloadJson,
-            )
-            .timeout(const Duration(seconds: 12));
-
-        if (gwResp.statusCode >= 200 && gwResp.statusCode < 300) {
-          final decoded = jsonDecode(gwResp.body);
-          final msgId = decoded['messageId']?.toString();
-          debugPrint(
-            '✅ [Brevo Gateway] Email "$subject" berhasil terkirim ke $cleanRecipient (ID: $msgId)',
-          );
-          return (success: true, messageId: msgId, error: null);
-        }
-      } catch (gwErr) {
-        debugPrint(
-          'ℹ️ [Brevo Gateway] Tidak terjangkau ($gwErr), otomatis mengirim langsung lewat Cloud Brevo API...',
-        );
-      }
-    }
-
-    // 2. Jalur Cloud Langsung (https://api.brevo.com/v3/smtp/email — mendukung CORS resmi):
-    //    Berjalan otomatis untuk semua user/perangkat tanpa perlu menyalakan localhost:8787!
-    try {
-      final resp = await http
-          .post(
-            Uri.parse('https://api.brevo.com/v3/smtp/email'),
-            headers: {
-              'accept': 'application/json',
-              'content-type': 'application/json',
-              'api-key': apiKey,
-            },
-            body: payloadJson,
-          )
-          .timeout(const Duration(seconds: 14));
-
-      if (resp.statusCode >= 200 && resp.statusCode < 300) {
-        final decoded = jsonDecode(resp.body);
-        final msgId = decoded['messageId']?.toString();
-        debugPrint(
-          '✅ [Brevo Cloud API] Email "$subject" berhasil terkirim ke $cleanRecipient (ID: $msgId)',
-        );
-        return (success: true, messageId: msgId, error: null);
-      }
-
-      final errorMsg = 'HTTP ${resp.statusCode}: ${resp.body}';
-      debugPrint('❌ [Brevo API Error] $errorMsg');
-      return (success: false, messageId: null, error: errorMsg);
-    } catch (e) {
-      debugPrint('❌ [Brevo API Exception] $e');
-      return (success: false, messageId: null, error: e.toString());
-    }
+    return RemoteBackendService.sendTransactionalEmail(
+      recipientEmail: cleanRecipient,
+      recipientName: targetName,
+      subject: safeSubject,
+      htmlContent: htmlContent,
+      idempotencyKey: idempotencyKey,
+    );
   }
 
   /// Kirim Kode OTP Pemulihan Kata Sandi via Brevo API v3

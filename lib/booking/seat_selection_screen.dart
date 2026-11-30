@@ -178,6 +178,17 @@ class _SeatSelectionScreenState extends State<SeatSelectionScreen> {
   Set<String> get _currentOccupiedSeats =>
       _wagonOccupiedMap[_selectedWagonIndex] ?? {};
 
+  String _findFirstAvailableSeat(int wagonIdx) {
+    final occupied = _wagonOccupiedMap[wagonIdx] ?? {};
+    for (int r = 1; r <= 8; r++) {
+      for (final col in ['A', 'B', 'C', 'D']) {
+        final code = '$r$col';
+        if (!occupied.contains(code)) return code;
+      }
+    }
+    return '1A';
+  }
+
   void _onWagonChanged(int idx) {
     if (_selectedWagonIndex == idx) return;
     setState(() {
@@ -886,20 +897,15 @@ class _SeatSelectionScreenState extends State<SeatSelectionScreen> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Expanded(
-                child: Text(
-                  'PENUMPANG & KURSI (${_passengerSeats.length}/$_passengerCount)',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w800,
-                    color: Color(0xFF64748B),
-                    letterSpacing: 0.3,
-                  ),
+              Text(
+                'PENUMPANG & KURSI (${_passengerSeats.length}/$_passengerCount)',
+                style: const TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w800,
+                  color: Color(0xFF64748B),
+                  letterSpacing: 0.3,
                 ),
               ),
-              const SizedBox(width: 8),
               const Text(
                 'Ketuk untuk ubah kursi',
                 style: TextStyle(

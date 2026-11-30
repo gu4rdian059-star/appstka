@@ -12,10 +12,12 @@ import 'widgets/reset_password_stepper.dart';
 /// terlebih dahulu sebelum berpindah ke halaman Ubah Kata Sandi Baru.
 class VerifyResetOtpScreen extends StatefulWidget {
   final String email;
+  final String? initialOtp;
 
   const VerifyResetOtpScreen({
     super.key,
     required this.email,
+    this.initialOtp,
   });
 
   @override
@@ -37,6 +39,9 @@ class _VerifyResetOtpScreenState extends State<VerifyResetOtpScreen>
   @override
   void initState() {
     super.initState();
+    if (widget.initialOtp != null && widget.initialOtp!.isNotEmpty) {
+      _otpController.text = widget.initialOtp!;
+    }
     _animController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 700),
@@ -140,8 +145,14 @@ class _VerifyResetOtpScreenState extends State<VerifyResetOtpScreen>
 
       if (res.success) {
         _otpController.clear();
+        if (res.otpCode != null) {
+          _otpController.text = res.otpCode!;
+        }
         _startResendTimer();
-        _showFeedback(res.message, isError: false);
+        final msg = res.otpCode != null
+            ? '${res.message}\n[Mode Dev/Testing] Kode OTP: ${res.otpCode}'
+            : res.message;
+        _showFeedback(msg, isError: false);
       } else {
         setState(() => _errorMessage = res.message);
         _showFeedback(res.message, isError: true);

@@ -189,9 +189,8 @@ class _LiveTrackingScreenState extends State<LiveTrackingScreen> {
     _rebuildRouteStations();
     _initTicketAndRoute();
 
-    // Tunda mount MapLibre WebGL hingga animasi transisi halaman selesai (~180ms)
-    // agar klik tombol Live Tracking terasa instan & bebas lag!
-    _mountMapTimer = Timer(const Duration(milliseconds: 180), () {
+    // Mount MapLibre WebGL segera pada frame berikutnya (16ms) agar peta langsung di-render di belakang layar!
+    _mountMapTimer = Timer(const Duration(milliseconds: 16), () {
       if (mounted) {
         setState(() => _mapReadyToMount = true);
       }
@@ -721,7 +720,7 @@ class _LiveTrackingScreenState extends State<LiveTrackingScreen> {
         });
       }
 
-      await _fitRouteBounds();
+      await _fitRouteBounds(animate: false);
     } catch (e) {
       if (mounted) {
         setState(() {
@@ -770,7 +769,7 @@ class _LiveTrackingScreenState extends State<LiveTrackingScreen> {
     } catch (_) {}
   }
 
-  Future<void> _fitRouteBounds() async {
+  Future<void> _fitRouteBounds({bool animate = true}) async {
     final controller = _mapController;
     if (controller == null || _stations.isEmpty) return;
 
@@ -787,18 +786,22 @@ class _LiveTrackingScreenState extends State<LiveTrackingScreen> {
     final padLat = math.max((maxLat - minLat) * 0.22, 0.08);
     final padLng = math.max((maxLng - minLng) * 0.22, 0.08);
 
-    await controller.animateCamera(
-      CameraUpdate.newLatLngBounds(
-        LatLngBounds(
-          southwest: LatLng(minLat - padLat, minLng - padLng),
-          northeast: LatLng(maxLat + padLat, maxLng + padLng),
-        ),
-        left: 36,
-        top: 56,
-        right: 36,
-        bottom: 36,
+    final cameraUpdate = CameraUpdate.newLatLngBounds(
+      LatLngBounds(
+        southwest: LatLng(minLat - padLat, minLng - padLng),
+        northeast: LatLng(maxLat + padLat, maxLng + padLng),
       ),
+      left: 36,
+      top: 56,
+      right: 36,
+      bottom: 36,
     );
+
+    if (animate) {
+      await controller.animateCamera(cameraUpdate);
+    } else {
+      await controller.moveCamera(cameraUpdate);
+    }
   }
 
   void _onFeatureTapped(

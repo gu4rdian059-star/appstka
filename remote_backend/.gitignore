@@ -1,0 +1,13 @@
+# Never commit environment secrets
+.env
+.env.*
+!.env.example
+
+# Dart build & tool artifacts
+.dart_tool/
+build/
+pubspec.lock
+*.exe
+*.aot
+*.log
+

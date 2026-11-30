@@ -83,19 +83,17 @@ class SessionService {
     if (docType != null) {
       await prefs.setInt(_keyUserDocType, docType);
     }
-    if (password != null && password.isNotEmpty) {
-      await prefs.setString(_keyUserPassword, password);
-    }
+    // KEAMANAN: Jangan pernah menyimpan password plaintext di SharedPreferences / localStorage!
+    await prefs.remove(_keyUserPassword);
     if (userId != null && userId.isNotEmpty) {
       await prefs.setString(_keyUserId, userId);
     }
     await prefs.setBool(_keyIsLoggedIn, true);
   }
 
-  /// Ambil password user yang aktif tersimpan
+  /// Password pengguna tidak lagi disimpan di penyimpanan lokal demi keamanan.
   static Future<String?> getUserPassword() async {
-    final prefs = await SharedPreferences.getInstance();
-    return prefs.getString(_keyUserPassword);
+    return null;
   }
 
   /// Ambil ID unik user (UUID Supabase atau ID lokal)
@@ -483,12 +481,12 @@ class SessionService {
     }
   }
 
-  /// Simpan kredensial akun terdaftar untuk fallback login instan
+  /// Simpan metadata profil akun terdaftar (TANPA menyimpan password plaintext).
   static Future<void> saveRegisteredAccount({
     required String name,
     required String email,
     required String phone,
-    required String password,
+    String? password,
   }) async {
     final prefs = await SharedPreferences.getInstance();
     final raw = prefs.getString(_keyRegisteredUsers);
@@ -504,7 +502,6 @@ class SessionService {
       'name': name.trim(),
       'email': cleanEmail,
       'phone': cleanPhone,
-      'password': password,
     };
     users[cleanEmail] = record;
     if (cleanPhone.isNotEmpty) {
@@ -513,22 +510,11 @@ class SessionService {
     await prefs.setString(_keyRegisteredUsers, jsonEncode(users));
   }
 
-  /// Validasi kredensial login dari akun lokal yang terdaftar
+  /// Kredensial login wajib diverifikasi melalui Supabase Auth (tidak lagi membandingkan password plaintext lokal).
   static Future<Map<String, dynamic>?> getRegisteredAccount({
     required String identifier,
     required String password,
   }) async {
-    final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString(_keyRegisteredUsers);
-    if (raw == null) return null;
-    try {
-      final users = Map<String, dynamic>.from(jsonDecode(raw));
-      final cleanId = identifier.trim().toLowerCase();
-      final user = users[cleanId];
-      if (user != null && user is Map && user['password'] == password) {
-        return Map<String, dynamic>.from(user);
-      }
-    } catch (_) {}
     return null;
   }
 
@@ -598,118 +584,13 @@ class SessionService {
     }
   }
 
-  // ================= PASSWORD RESET OTP & CREDENTIAL UPDATES =================
+  // ================= PASSWORD RESET SESSION CLEANUP =================
   static const String _keyOtpPrefix = 'tka_reset_otp_';
   static const String _keyOtpExpiryPrefix = 'tka_reset_otp_exp_';
   static const String _keyResetTokenPrefix = 'tka_reset_token_';
   static const String _keyResetTokenExpiryPrefix = 'tka_reset_token_exp_';
 
-  /// Simpan kode OTP reset password dengan batas kedaluwarsa (default 15 menit)
-  static Future<void> storePasswordResetOtp({
-    required String email,
-    required String otp,
-    Duration validFor = const Duration(minutes: 15),
-  }) async {
-    final prefs = await SharedPreferences.getInstance();
-    final cleanEmail = email.trim().toLowerCase();
-    final expiryTime = DateTime.now().add(validFor).millisecondsSinceEpoch;
-    await prefs.setString('$_keyOtpPrefix$cleanEmail', otp.trim());
-    await prefs.setInt('$_keyOtpExpiryPrefix$cleanEmail', expiryTime);
-    // Hapus token verifikasi lama jika user meminta OTP baru
-    await prefs.remove('$_keyResetTokenPrefix$cleanEmail');
-    await prefs.remove('$_keyResetTokenExpiryPrefix$cleanEmail');
-  }
-
-  /// Verifikasi kode OTP reset password
-  static Future<({bool valid, String message})> verifyPasswordResetOtp({
-    required String email,
-    required String otp,
-  }) async {
-    final prefs = await SharedPreferences.getInstance();
-    final cleanEmail = email.trim().toLowerCase();
-    final storedOtp = prefs.getString('$_keyOtpPrefix$cleanEmail');
-    final storedExp = prefs.getInt('$_keyOtpExpiryPrefix$cleanEmail');
-
-    if (storedOtp == null || storedExp == null) {
-      return (
-        valid: false,
-        message:
-            'Kode OTP tidak ditemukan atau belum pernah diminta. Silakan minta kode baru.',
-      );
-    }
-
-    final now = DateTime.now().millisecondsSinceEpoch;
-    if (now > storedExp) {
-      await prefs.remove('$_keyOtpPrefix$cleanEmail');
-      await prefs.remove('$_keyOtpExpiryPrefix$cleanEmail');
-      return (
-        valid: false,
-        message: 'Kode OTP telah kedaluwarsa. Silakan minta kode reset baru.',
-      );
-    }
-
-    if (storedOtp.trim() != otp.trim()) {
-      return (
-        valid: false,
-        message:
-            'Kode OTP yang Anda masukkan salah. Periksa kembali kotak masuk email Anda.',
-      );
-    }
-
-    return (valid: true, message: 'Kode OTP valid.');
-  }
-
-  /// Tandai OTP sudah diverifikasi dan simpan token sementara untuk tahap ubah kata sandi
-  static Future<void> markPasswordResetOtpVerified({
-    required String email,
-    required String resetToken,
-    Duration validFor = const Duration(minutes: 10),
-  }) async {
-    final prefs = await SharedPreferences.getInstance();
-    final cleanEmail = email.trim().toLowerCase();
-    final expiryTime = DateTime.now().add(validFor).millisecondsSinceEpoch;
-    await prefs.setString('$_keyResetTokenPrefix$cleanEmail', resetToken.trim());
-    await prefs.setInt('$_keyResetTokenExpiryPrefix$cleanEmail', expiryTime);
-  }
-
-  /// Verifikasi token reset sementara sebelum mengubah kata sandi
-  static Future<({bool valid, String message})> verifyPasswordResetToken({
-    required String email,
-    required String resetToken,
-  }) async {
-    final prefs = await SharedPreferences.getInstance();
-    final cleanEmail = email.trim().toLowerCase();
-    final storedToken = prefs.getString('$_keyResetTokenPrefix$cleanEmail');
-    final storedExp = prefs.getInt('$_keyResetTokenExpiryPrefix$cleanEmail');
-
-    if (storedToken == null || storedExp == null) {
-      return (
-        valid: false,
-        message: 'Sesi verifikasi OTP belum valid. Silakan verifikasi kode OTP terlebih dahulu.',
-      );
-    }
-
-    final now = DateTime.now().millisecondsSinceEpoch;
-    if (now > storedExp) {
-      await prefs.remove('$_keyResetTokenPrefix$cleanEmail');
-      await prefs.remove('$_keyResetTokenExpiryPrefix$cleanEmail');
-      return (
-        valid: false,
-        message: 'Sesi verifikasi OTP telah kedaluwarsa. Silakan ulangi verifikasi kode OTP.',
-      );
-    }
-
-    if (storedToken != resetToken.trim()) {
-      return (
-        valid: false,
-        message: 'Token verifikasi tidak sesuai. Silakan ulangi verifikasi kode OTP.',
-      );
-    }
-
-    return (valid: true, message: 'Sesi verifikasi OTP valid.');
-  }
-
-  /// Hapus kode OTP dan token verifikasi setelah berhasil digunakan
+  /// Bersihkan sisa data OTP/token lama dari penyimpanan lokal (OTP kini 100% dikelola di Remote Dart Backend).
   static Future<void> consumePasswordResetOtp(String email) async {
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -721,43 +602,13 @@ class SessionService {
     } catch (_) {}
   }
 
-  /// Perbarui kata sandi akun lokal terdaftar
+  /// Pembaruan kata sandi dikelola sepenuhnya oleh Supabase Auth (tidak menyimpan password plaintext lokal).
   static Future<bool> updateAccountPassword({
     required String identifier,
     required String newPassword,
   }) async {
     final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString(_keyRegisteredUsers);
-    final cleanId = identifier.trim().toLowerCase();
-    Map<String, dynamic> users = {};
-    if (raw != null) {
-      try {
-        users = Map<String, dynamic>.from(jsonDecode(raw));
-      } catch (_) {}
-    }
-
-    bool updated = false;
-    for (final entry in users.entries) {
-      final user = Map<String, dynamic>.from(entry.value);
-      if (user['email']?.toString().toLowerCase() == cleanId ||
-          user['phone']?.toString() == cleanId ||
-          entry.key.toLowerCase() == cleanId) {
-        user['password'] = newPassword;
-        users[entry.key] = user;
-        updated = true;
-      }
-    }
-
-    if (updated) {
-      await prefs.setString(_keyRegisteredUsers, jsonEncode(users));
-    }
-
-    // Perbarui juga password sesi aktif jika email cocok
-    final activeEmail = await getUserEmail();
-    if (activeEmail != null && activeEmail.toLowerCase() == cleanId) {
-      await prefs.setString(_keyUserPassword, newPassword);
-    }
-
-    return updated;
+    await prefs.remove(_keyUserPassword);
+    return true;
   }
 }

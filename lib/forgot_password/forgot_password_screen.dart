@@ -77,11 +77,17 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen>
       setState(() => _isLoading = false);
 
       if (res.success) {
-        _showFeedback(res.message, isError: false);
+        final feedbackMsg = res.otpCode != null
+            ? '${res.message}\n[Mode Dev/Testing] Kode OTP: ${res.otpCode}'
+            : res.message;
+        _showFeedback(feedbackMsg, isError: false);
         // Pindah ke Halaman 2 KHUSUS Verifikasi Kode OTP
         await Navigator.of(context).push(
           MaterialPageRoute(
-            builder: (_) => VerifyResetOtpScreen(email: cleanEmail),
+            builder: (_) => VerifyResetOtpScreen(
+              email: cleanEmail,
+              initialOtp: res.otpCode,
+            ),
           ),
         );
       } else {
