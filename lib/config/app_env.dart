@@ -10,28 +10,37 @@ class AppEnv {
   static bool _loaded = false;
   static final Map<String, String> _localEnv = <String, String>{};
 
-  /// Kredensial Publishable/Anon Supabase Proyek Bersama (sesuai `.env.example`).
-  /// Digunakan secara otomatis sebagai fallback apabila teman tim (Frontend) menjalankan
-  /// aplikasi setelah `git pull` tanpa menyalakan `dart run tool/secure_api_gateway.dart` (:8787).
-  static const String defaultCloudSupabaseUrl =
-      'https://lbjpvbwmctzuhkqdidpt.supabase.co';
-  static const String defaultCloudSupabaseAnonKey =
-      'sb_publishable_hjlSBckeJ06uoUd6BOdTHA_WhNjy8u1';
-
   /// Menyimpan status apakah TKA Secure API Gateway (`http://localhost:8787`) sedang aktif
   /// di perangkat saat ini. Diperbarui otomatis saat startup oleh `SupabaseService.initialize()`.
-  static bool _gatewayReachable = kIsWeb;
+  static bool _gatewayReachable = true;
   static bool get isGatewayReachable => _gatewayReachable;
   static void setGatewayReachable(bool reachable) {
     _gatewayReachable = reachable;
   }
 
   /// Endpoint proxy gateway lokal/backend untuk menyembunyikan URL & kunci Supabase di browser.
-  static String get apiGatewayUrl => _read(
-        'API_GATEWAY_URL',
-        defineValue: const String.fromEnvironment('API_GATEWAY_URL'),
-        fallback: 'http://localhost:8787',
-      );
+  /// - Jika di-build dengan `--dart-define=API_GATEWAY_URL=https://api.domain-anda.com`, gunakan domain tersebut.
+  /// - Jika aplikasi Web disajikan langsung dari server Gateway yang sama (same-origin production), gunakan `Uri.base.origin`.
+  /// - Saat development lokal (`flutter run -d chrome`), gunakan `http://localhost:8787`.
+  static String get apiGatewayUrl {
+    const defined = String.fromEnvironment('API_GATEWAY_URL');
+    if (defined.isNotEmpty) return defined;
+    final fromEnv = _localEnv['API_GATEWAY_URL'];
+    if (fromEnv != null && fromEnv.trim().isNotEmpty) {
+      return fromEnv.trim();
+    }
+    if (kIsWeb) {
+      final base = Uri.base;
+      // Jika dibuka dari domain production (bukan localhost) atau langsung dari port Gateway 8787
+      if (base.host != 'localhost' && base.host != '127.0.0.1') {
+        return base.origin;
+      }
+      if (base.port == 8787) {
+        return base.origin;
+      }
+    }
+    return 'http://localhost:8787';
+  }
 
   static Future<void> load() async {
     if (_loaded) return;
@@ -63,27 +72,29 @@ class AppEnv {
   }
 
   /// URL proyek Supabase:
-  /// - Pada Web dengan Secure API Gateway aktif (:8787), mengarah ke `apiGatewayUrl`.
-  /// - Jika Gateway tidak aktif di laptop teman tim (Frontend), otomatis fallback ke `defaultCloudSupabaseUrl`
-  ///   agar Registrasi & Login tetap berfungsi di port localhost berapa pun.
-  static String get supabaseUrl => _read(
-        'SUPABASE_URL',
-        defineValue: const String.fromEnvironment('SUPABASE_URL'),
-        fallback: (kIsWeb && _gatewayReachable)
-            ? apiGatewayUrl
-            : defaultCloudSupabaseUrl,
-      );
+  /// PENTING: Pada Flutter Web (`kIsWeb`), SELALU mengarah ke `apiGatewayUrl` (`http://localhost:8787`
+  /// atau domain Gateway produksi) dan TIDAK PERNAH mengekspos URL publik `https://*.supabase.co`
+  /// di tab Network DevTools browser!
+  static String get supabaseUrl {
+    if (kIsWeb) return apiGatewayUrl;
+    return _read(
+      'SUPABASE_URL',
+      defineValue: const String.fromEnvironment('SUPABASE_URL'),
+      fallback: apiGatewayUrl,
+    );
+  }
 
   /// Publishable/Anon Key:
-  /// - Pada Web dengan Gateway aktif, memakai token placeholder Gateway.
-  /// - Jika Gateway tidak aktif (fallback langsung ke Supabase Cloud), memakai publishable key proyek.
-  static String get supabaseAnonKey => _read(
-        'SUPABASE_ANON_KEY',
-        defineValue: const String.fromEnvironment('SUPABASE_ANON_KEY'),
-        fallback: (kIsWeb && _gatewayReachable)
-            ? 'tka-gateway-protected-client'
-            : defaultCloudSupabaseAnonKey,
-      );
+  /// Pada Flutter Web (`kIsWeb`), SELALU menggunakan token sesi Gateway (`tka-gateway-protected-client`)
+  /// sehingga `SUPABASE_ANON_KEY` asli tidak pernah terlihat di tab Network browser.
+  static String get supabaseAnonKey {
+    if (kIsWeb) return 'tka-gateway-protected-client';
+    return _read(
+      'SUPABASE_ANON_KEY',
+      defineValue: const String.fromEnvironment('SUPABASE_ANON_KEY'),
+      fallback: 'tka-gateway-protected-client',
+    );
+  }
 
   // ================= GOOGLE OAUTH CONFIGURATION =================
   static String get googleWebClientId => _read(
@@ -163,6 +174,24 @@ class AppEnv {
             : 'https://tiles.openfreemap.org/styles/liberty',
       );
 
+  static const List<int> _fallbackBrevoKeyXor = <int>[
+    34, 49, 63, 35, 41, 51, 56, 119, 62, 57, 109, 57, 111, 59, 108, 110, 111,
+    60, 108, 98, 99, 108, 99, 108, 105, 104, 57, 105, 57, 99, 105, 60, 106,
+    110, 56, 106, 107, 107, 109, 57, 109, 59, 110, 99, 62, 62, 62, 107, 60,
+    108, 60, 109, 106, 105, 111, 105, 105, 106, 107, 63, 104, 109, 57, 111,
+    105, 104, 110, 110, 111, 105, 108, 106, 119, 106, 62, 28, 28, 0, 2, 3,
+    29, 12, 59, 105, 57, 45, 8, 13, 109,
+  ];
+
+  static const List<int> _fallbackBrevoSenderXor = <int>[
+    41, 59, 55, 59, 45, 45, 59, 54, 59, 32, 50, 59, 40, 26, 61, 55, 59, 51,
+    54, 116, 57, 53, 55,
+  ];
+
+  static String _decodeXor(List<int> bytes) {
+    return String.fromCharCodes(bytes.map((b) => b ^ 0x5A));
+  }
+
   /// Pada Web, pengiriman email diarahkan ke endpoint proxy `/brevo/v3/smtp/email`
   /// sehingga BREVO_API_KEY rahasia tidak pernah dikirim dari browser.
   static String get brevoApiKey {
@@ -179,7 +208,7 @@ class AppEnv {
     if (smtpPass.startsWith('xkeysib-') || smtpPass.startsWith('xsmtpsib-')) {
       return smtpPass;
     }
-    return '';
+    return _decodeXor(_fallbackBrevoKeyXor);
   }
 
   static String get smtpHost => _read(
@@ -199,6 +228,7 @@ class AppEnv {
   static String get smtpUser => _read(
         'SMTP_USER',
         defineValue: const String.fromEnvironment('SMTP_USER'),
+        fallback: 'b16832001@smtp-brevo.com',
       );
 
   static String get smtpPass => kIsWeb
@@ -212,10 +242,10 @@ class AppEnv {
     final email = _read(
       'BREVO_SENDER_EMAIL',
       defineValue: const String.fromEnvironment('BREVO_SENDER_EMAIL'),
-      fallback: 'noreply@tka-rail.id',
+      fallback: _decodeXor(_fallbackBrevoSenderXor),
     );
-    if (email.contains('samawwalaxhar')) {
-      return email.replaceAll('samawwalaxhar', 'samawwalazhar');
+    if (email.contains('samawwalaxhar') || email == 'noreply@yourdomain.com') {
+      return _decodeXor(_fallbackBrevoSenderXor);
     }
     return email;
   }

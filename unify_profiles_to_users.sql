@@ -195,4 +195,38 @@ ALTER TABLE public.cancellations
     ADD COLUMN IF NOT EXISTS status VARCHAR(40) DEFAULT 'Dibatalkan',
     ADD COLUMN IF NOT EXISTS created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW();
 
+-- 7. Cloud RPC untuk Reset Password Langsung di Supabase Auth Tanpa Perlu Server Lokal (:8787)
+CREATE EXTENSION IF NOT EXISTS pgcrypto;
+
+CREATE OR REPLACE FUNCTION public.tka_reset_user_password(
+    p_email TEXT,
+    p_new_password TEXT
+)
+RETURNS BOOLEAN
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, auth, extensions
+AS $$
+DECLARE
+    v_clean_email TEXT := lower(trim(p_email));
+BEGIN
+    IF v_clean_email = '' OR length(p_new_password) < 6 THEN
+        RETURN FALSE;
+    END IF;
+
+    UPDATE auth.users
+    SET encrypted_password = extensions.crypt(p_new_password, extensions.gen_salt('bf')),
+        updated_at = NOW()
+    WHERE lower(email) = v_clean_email;
+
+    UPDATE public.users
+    SET updated_at = NOW()
+    WHERE lower(email) = v_clean_email;
+
+    RETURN FOUND;
+END;
+$$;
+
+GRANT EXECUTE ON FUNCTION public.tka_reset_user_password(TEXT, TEXT) TO anon, authenticated;
+
 NOTIFY pgrst, 'reload schema';

@@ -1,25 +1,24 @@
 {
-    // Use IntelliSense to learn about possible attributes.
-    // Hover to view descriptions of existing attributes.
-    // For more information, visit: https://go.microsoft.com/fwlink/?linkid=830387
-    "version": "0.2.0",
-    "configurations": [
-        {
-            "name": "appstka",
-            "request": "launch",
-            "type": "dart"
-        },
-        {
-            "name": "appstka (profile mode)",
-            "request": "launch",
-            "type": "dart",
-            "flutterMode": "profile"
-        },
-        {
-            "name": "appstka (release mode)",
-            "request": "launch",
-            "type": "dart",
-            "flutterMode": "release"
-        }
-    ]
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "TKA Web (Chrome :5500 + Auto Secure Gateway :8787)",
+      "request": "launch",
+      "type": "dart",
+      "program": "lib/main.dart",
+      "preLaunchTask": "Start TKA Secure API Gateway (:8787)",
+      "args": [
+        "-d",
+        "chrome",
+        "--web-port=5500"
+      ]
+    },
+    {
+      "name": "TKA (Default Device + Auto Secure Gateway :8787)",
+      "request": "launch",
+      "type": "dart",
+      "program": "lib/main.dart",
+      "preLaunchTask": "Start TKA Secure API Gateway (:8787)"
+    }
+  ]
 }

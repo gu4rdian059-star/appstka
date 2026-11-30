@@ -1348,32 +1348,29 @@ class _TrainSearchResultsScreenState extends State<TrainSearchResultsScreen> {
                   )
                 : _filteredTrains.isEmpty
                 ? _buildEmptyState()
-                : Scrollbar(
-                    thumbVisibility: false,
-                    child: ListView.builder(
-                      physics: const AlwaysScrollableScrollPhysics(
-                        parent: BouncingScrollPhysics(),
-                      ),
-                      padding: const EdgeInsets.fromLTRB(16, 14, 16, 40),
-                      itemCount: _filteredTrains.length + 1,
-                      itemBuilder: (context, index) {
-                        if (index == 0) {
-                          return const Padding(
-                            padding: EdgeInsets.only(bottom: 12),
-                            child: Text(
-                              'Kereta Keberangkatan',
-                              style: TextStyle(
-                                fontSize: 15,
-                                fontWeight: FontWeight.bold,
-                                color: Color(0xFF062056),
-                              ),
-                            ),
-                          );
-                        }
-                        final train = _filteredTrains[index - 1];
-                        return _buildTrainCard(train);
-                      },
+                : ListView.builder(
+                    physics: const AlwaysScrollableScrollPhysics(
+                      parent: BouncingScrollPhysics(),
                     ),
+                    padding: const EdgeInsets.fromLTRB(16, 14, 16, 40),
+                    itemCount: _filteredTrains.length + 1,
+                    itemBuilder: (context, index) {
+                      if (index == 0) {
+                        return const Padding(
+                          padding: EdgeInsets.only(bottom: 12),
+                          child: Text(
+                            'Kereta Keberangkatan',
+                            style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.bold,
+                              color: Color(0xFF062056),
+                            ),
+                          ),
+                        );
+                      }
+                      final train = _filteredTrains[index - 1];
+                      return _buildTrainCard(train);
+                    },
                   ),
           ),
 

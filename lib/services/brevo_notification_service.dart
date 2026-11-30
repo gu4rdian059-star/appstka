@@ -463,36 +463,62 @@ class BrevoNotificationService {
         ? SecurityGuard.sanitizeText(recipientName, maxLength: 80)
         : cleanRecipient.split('@').first;
     final safeSubject = SecurityGuard.sanitizeText(subject, maxLength: 160);
+    final payloadJson = jsonEncode({
+      'sender': {
+        'name': AppEnv.brevoSenderName,
+        'email': AppEnv.brevoSenderEmail,
+      },
+      'to': [
+        {
+          'email': cleanRecipient,
+          'name': targetName,
+        }
+      ],
+      'subject': safeSubject,
+      'htmlContent': htmlContent,
+    });
 
+    // 1. Jika di Web dan Secure API Gateway (:8787) sedang aktif, kirim lewat Gateway dulu
+    if (kIsWeb && AppEnv.isGatewayReachable) {
+      try {
+        final gwResp = await http
+            .post(
+              Uri.parse('${AppEnv.apiGatewayUrl}/brevo/v3/smtp/email'),
+              headers: const {
+                'accept': 'application/json',
+                'content-type': 'application/json',
+              },
+              body: payloadJson,
+            )
+            .timeout(const Duration(seconds: 12));
+
+        if (gwResp.statusCode >= 200 && gwResp.statusCode < 300) {
+          final decoded = jsonDecode(gwResp.body);
+          final msgId = decoded['messageId']?.toString();
+          debugPrint(
+            '✅ [Brevo Gateway] Email "$subject" berhasil terkirim ke $cleanRecipient (ID: $msgId)',
+          );
+          return (success: true, messageId: msgId, error: null);
+        }
+      } catch (gwErr) {
+        debugPrint(
+          'ℹ️ [Brevo Gateway] Tidak terjangkau ($gwErr), otomatis mengirim langsung lewat Cloud Brevo API...',
+        );
+      }
+    }
+
+    // 2. Jalur Cloud Langsung (https://api.brevo.com/v3/smtp/email — mendukung CORS resmi):
+    //    Berjalan otomatis untuk semua user/perangkat tanpa perlu menyalakan localhost:8787!
     try {
-      final endpointUri = kIsWeb
-          ? Uri.parse('${AppEnv.apiGatewayUrl}/brevo/v3/smtp/email')
-          : Uri.parse('https://api.brevo.com/v3/smtp/email');
-
-      final headers = <String, String>{
-        'accept': 'application/json',
-        'content-type': 'application/json',
-        if (!kIsWeb) 'api-key': apiKey,
-      };
-
       final resp = await http
           .post(
-            endpointUri,
-            headers: headers,
-            body: jsonEncode({
-              'sender': {
-                'name': AppEnv.brevoSenderName,
-                'email': AppEnv.brevoSenderEmail,
-              },
-              'to': [
-                {
-                  'email': cleanRecipient,
-                  'name': targetName,
-                }
-              ],
-              'subject': safeSubject,
-              'htmlContent': htmlContent,
-            }),
+            Uri.parse('https://api.brevo.com/v3/smtp/email'),
+            headers: {
+              'accept': 'application/json',
+              'content-type': 'application/json',
+              'api-key': apiKey,
+            },
+            body: payloadJson,
           )
           .timeout(const Duration(seconds: 14));
 
@@ -500,7 +526,7 @@ class BrevoNotificationService {
         final decoded = jsonDecode(resp.body);
         final msgId = decoded['messageId']?.toString();
         debugPrint(
-          '✅ [Brevo API] Email "$subject" berhasil terkirim ke $cleanRecipient (ID: $msgId)',
+          '✅ [Brevo Cloud API] Email "$subject" berhasil terkirim ke $cleanRecipient (ID: $msgId)',
         );
         return (success: true, messageId: msgId, error: null);
       }

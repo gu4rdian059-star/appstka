@@ -654,8 +654,10 @@ class AuthService {
       );
     }
 
-    // Jalur Utama: Secure API Gateway (Web wajib lewat Gateway; Desktop/Mobile pakai jika aktif & Supabase initialized)
-    final shouldTryGateway = kIsWeb || SupabaseService.isInitialized;
+    // Jalur 1: Gunakan Secure API Gateway hanya jika Gateway sedang aktif di perangkat ini.
+    // Jika Gateway tidak aktif (user publik / rekan tim tanpa localhost:8787), otomatis lanjut ke Jalur Cloud Langsung!
+    final shouldTryGateway =
+        AppEnv.isGatewayReachable && (kIsWeb || SupabaseService.isInitialized);
     if (shouldTryGateway) {
       try {
         final uri = Uri.parse(
@@ -670,7 +672,7 @@ class AuthService {
               },
               body: jsonEncode({'email': cleanEmail}),
             )
-            .timeout(const Duration(seconds: 15));
+            .timeout(const Duration(seconds: 10));
 
         final decoded = jsonDecode(resp.body);
         if (decoded is Map) {
@@ -696,20 +698,14 @@ class AuthService {
           );
         }
       } catch (e) {
-        debugPrint('ℹ️ Gateway password-reset request tidak terjangkau: $e');
-        if (kIsWeb) {
-          return (
-            success: false,
-            message:
-                'Tidak dapat terhubung ke server API Gateway (${AppEnv.apiGatewayUrl}). Pastikan server Gateway sedang berjalan.',
-            otpCode: null,
-          );
-        }
+        debugPrint(
+          'ℹ️ Gateway password-reset request tidak terjangkau ($e), beralih ke Cloud Supabase + Brevo langsung...',
+        );
       }
     }
 
-    // Jalur Fallback (Non-Web ketika Gateway tidak berjalan / Unit Test):
-    // WAJIB cek email terdaftar terlebih dahulu!
+    // Jalur 2 (Cloud Direct — Berjalan Tanpa localhost:8787 di Semua Perangkat / Publik):
+    // 1. WAJIB cek apakah email sudah terdaftar di tabel `public.users` Supabase Cloud!
     final lookup = await checkRegisteredEmail(cleanEmail);
     if (!lookup.registered) {
       return (
@@ -720,11 +716,11 @@ class AuthService {
       );
     }
 
-    // Buat kode OTP 6-digit numerik acak kriptografis
+    // 2. Buat kode OTP 6-digit numerik acak kriptografis
     final random = math.Random.secure();
     final otpCode = (100000 + random.nextInt(900000)).toString();
 
-    // Kirim email resmi Kode OTP langsung ke email masing-masing user via Brevo
+    // 3. Kirim email resmi Kode OTP langsung ke email masing-masing user via Cloud Brevo API
     final brevoResult = await BrevoNotificationService.sendPasswordResetOtpEmail(
       recipientEmail: cleanEmail,
       otpCode: otpCode,
@@ -740,7 +736,7 @@ class AuthService {
       );
     }
 
-    // Simpan OTP hanya setelah pengiriman email berhasil
+    // 4. Simpan OTP hanya setelah pengiriman email berhasil
     await SessionService.storePasswordResetOtp(
       email: cleanEmail,
       otp: otpCode,
@@ -780,8 +776,27 @@ class AuthService {
       );
     }
 
-    // Jalur Utama: Verifikasi melalui Secure API Gateway
-    final shouldTryGateway = kIsWeb || SupabaseService.isInitialized;
+    // 1. Cek terlebih dahulu apakah OTP disimpan di sesi perangkat ini (mode Cloud Direct tanpa Gateway)
+    final localVerify = await SessionService.verifyPasswordResetOtp(
+      email: cleanEmail,
+      otp: cleanOtp,
+    );
+    if (localVerify.valid) {
+      final localToken = _generateLocalResetToken();
+      await SessionService.markPasswordResetOtpVerified(
+        email: cleanEmail,
+        resetToken: localToken,
+      );
+      return (
+        valid: true,
+        message: 'Kode OTP valid! Silakan buat kata sandi baru Anda.',
+        resetToken: localToken,
+      );
+    }
+
+    // 2. Jika OTP dibuat melalui Secure API Gateway (:8787), verifikasi ke Gateway
+    final shouldTryGateway =
+        AppEnv.isGatewayReachable && (kIsWeb || SupabaseService.isInitialized);
     if (shouldTryGateway) {
       try {
         final uri = Uri.parse(
@@ -796,7 +811,7 @@ class AuthService {
               },
               body: jsonEncode({'email': cleanEmail, 'otp': cleanOtp}),
             )
-            .timeout(const Duration(seconds: 12));
+            .timeout(const Duration(seconds: 10));
 
         final decoded = jsonDecode(resp.body);
         if (decoded is Map) {
@@ -822,41 +837,13 @@ class AuthService {
         }
       } catch (e) {
         debugPrint('ℹ️ Gateway verify-otp tidak terjangkau: $e');
-        if (kIsWeb) {
-          return (
-            valid: false,
-            message:
-                'Tidak dapat terhubung ke server verifikasi OTP (${AppEnv.apiGatewayUrl}).',
-            resetToken: null,
-          );
-        }
       }
     }
 
-    // Jalur Fallback Lokal (Offline / Unit Test)
-    final localVerify = await SessionService.verifyPasswordResetOtp(
-      email: cleanEmail,
-      otp: cleanOtp,
-    );
-
-    if (!localVerify.valid) {
-      return (
-        valid: false,
-        message: localVerify.message,
-        resetToken: null,
-      );
-    }
-
-    final localToken = _generateLocalResetToken();
-    await SessionService.markPasswordResetOtpVerified(
-      email: cleanEmail,
-      resetToken: localToken,
-    );
-
     return (
-      valid: true,
-      message: 'Kode OTP valid! Silakan buat kata sandi baru Anda.',
-      resetToken: localToken,
+      valid: false,
+      message: localVerify.message,
+      resetToken: null,
     );
   }
 
@@ -885,9 +872,10 @@ class AuthService {
       );
     }
 
-    // Jalur Utama: Update password nyata di Supabase Auth via Secure API Gateway
-    final shouldTryGateway =
-        cleanToken.isNotEmpty && (kIsWeb || SupabaseService.isInitialized);
+    // 1. Jika token disimpan melalui Gateway (:8787), coba konfirmasi lewat Gateway terlebih dahulu
+    final shouldTryGateway = cleanToken.isNotEmpty &&
+        AppEnv.isGatewayReachable &&
+        (kIsWeb || SupabaseService.isInitialized);
     if (shouldTryGateway) {
       try {
         final uri = Uri.parse(
@@ -906,7 +894,7 @@ class AuthService {
                 'newPassword': newPassword,
               }),
             )
-            .timeout(const Duration(seconds: 15));
+            .timeout(const Duration(seconds: 10));
 
         final decoded = jsonDecode(resp.body);
         if (decoded is Map) {
@@ -914,7 +902,6 @@ class AuthService {
           if (resp.statusCode >= 200 &&
               resp.statusCode < 300 &&
               decoded['success'] == true) {
-            // Sinkronkan juga ke cache akun lokal agar fallback lokal tidak memakai sandi lama
             await SessionService.updateAccountPassword(
               identifier: cleanEmail,
               newPassword: newPassword,
@@ -927,27 +914,16 @@ class AuthService {
                   : 'Kata sandi berhasil diperbarui! Silakan masuk dengan kata sandi baru Anda.',
             );
           }
-          return (
-            success: false,
-            message: msg.isNotEmpty
-                ? msg
-                : 'Gagal memperbarui kata sandi. Silakan verifikasi ulang kode OTP.',
-          );
         }
       } catch (e) {
-        debugPrint('ℹ️ Gateway confirm password reset tidak terjangkau: $e');
-        if (kIsWeb) {
-          return (
-            success: false,
-            message:
-                'Tidak dapat terhubung ke server untuk menyimpan kata sandi baru.',
-          );
-        }
+        debugPrint(
+          'ℹ️ Gateway confirm password reset tidak terjangkau ($e), melanjutkan via Cloud Direct...',
+        );
       }
     }
 
-    // Jalur Fallback Lokal (Offline / Unit Test):
-    // 1. Verifikasi resetToken (jika tersedia dari Tahap 2) atau verifikasi OTP langsung
+    // 2. Jalur Cloud Direct (Berjalan Tanpa localhost:8787):
+    // Verifikasi resetToken (jika tersedia dari Tahap 2) atau verifikasi OTP langsung
     if (cleanToken.isNotEmpty) {
       final tokenVerify = await SessionService.verifyPasswordResetToken(
         email: cleanEmail,
@@ -975,17 +951,35 @@ class AuthService {
       }
     }
 
-    // 2. Perbarui password di akun lokal
+    // 3. Perbarui password di akun lokal & pastikan akun tercatat di cache lokal
+    final lookup = await checkRegisteredEmail(cleanEmail);
+    await SessionService.saveRegisteredAccount(
+      name: lookup.fullName ?? cleanEmail.split('@').first,
+      email: cleanEmail,
+      phone: '',
+      password: newPassword,
+    );
     await SessionService.updateAccountPassword(
       identifier: cleanEmail,
       newPassword: newPassword,
     );
 
-    // 3. Hapus OTP & token verifikasi yang sudah dipakai
+    // 4. Hapus OTP & token verifikasi yang sudah dipakai
     await SessionService.consumePasswordResetOtp(cleanEmail);
 
-    // 4. Update di Supabase Auth jika sesi user tersedia
+    // 5. Sinkronkan password baru ke Supabase Cloud (via RPC jika tersedia atau auth.updateUser)
     if (SupabaseService.isInitialized) {
+      try {
+        await SupabaseService.client.rpc(
+          'tka_reset_user_password',
+          params: {
+            'p_email': cleanEmail,
+            'p_new_password': newPassword,
+          },
+        );
+        debugPrint('✅ [Supabase Cloud RPC] Password akun berhasil diperbarui di Cloud.');
+      } catch (_) {}
+
       try {
         final currentUser = SupabaseService.client.auth.currentUser;
         if (currentUser != null &&
