@@ -1,14 +1,9 @@
 import 'dart:async';
-
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-
 import 'supabase_service.dart';
 
-/// ============================================================================
-/// DOMAIN MODELS (Following project-governance/SKILL.md: Strict Typing, No Any)
-/// ============================================================================
-
+/// Domain models ------------------------------------------------------------
 class AdminOverviewMetrics {
   final double totalRevenue;
   final double revenueGrowth;
@@ -19,7 +14,6 @@ class AdminOverviewMetrics {
   final int occupancyRate;
   final int registeredUsers;
   final DateTime syncTime;
-
   const AdminOverviewMetrics({
     required this.totalRevenue,
     required this.revenueGrowth,
@@ -42,11 +36,10 @@ class TrainScheduleItem {
   final String destination;
   final String departureTime;
   final String arrivalTime;
-  final String status; // 'Tepat Waktu', 'Boarding', 'Terlambat', 'Tiba'
+  final String status;
   final int capacity;
   final int bookedSeats;
   final double fare;
-
   const TrainScheduleItem({
     required this.id,
     required this.trainNumber,
@@ -79,22 +72,20 @@ class TrainScheduleItem {
     );
   }
 
-  Map<String, dynamic> toMap() {
-    return {
-      'id': id,
-      'train_number': trainNumber,
-      'train_name': trainName,
-      'category': category,
-      'origin': origin,
-      'destination': destination,
-      'departure_time': departureTime,
-      'arrival_time': arrivalTime,
-      'status': status,
-      'capacity': capacity,
-      'booked_seats': bookedSeats,
-      'fare': fare,
-    };
-  }
+  Map<String, dynamic> toMap() => {
+        'id': id,
+        'train_number': trainNumber,
+        'train_name': trainName,
+        'category': category,
+        'origin': origin,
+        'destination': destination,
+        'departure_time': departureTime,
+        'arrival_time': arrivalTime,
+        'status': status,
+        'capacity': capacity,
+        'booked_seats': bookedSeats,
+        'fare': fare,
+      };
 }
 
 class BookingTransactionItem {
@@ -110,7 +101,7 @@ class BookingTransactionItem {
   final String seatNumber;
   final String wagonClass;
   final double amount;
-  final String status; // 'Lunas', 'Menunggu', 'Refund', 'Dibatalkan'
+  final String status;
   final String paymentMethod;
   final DateTime createdAt;
 
@@ -132,53 +123,49 @@ class BookingTransactionItem {
     required this.createdAt,
   });
 
-  BookingTransactionItem copyWith({String? status}) {
-    return BookingTransactionItem(
-      bookingId: bookingId,
-      passengerName: passengerName,
-      passengerEmail: passengerEmail,
-      passengerPhone: passengerPhone,
-      trainNumber: trainNumber,
-      trainName: trainName,
-      route: route,
-      travelDate: travelDate,
-      departureTime: departureTime,
-      seatNumber: seatNumber,
-      wagonClass: wagonClass,
-      amount: amount,
-      status: status ?? this.status,
-      paymentMethod: paymentMethod,
-      createdAt: createdAt,
-    );
-  }
+  BookingTransactionItem copyWith({String? status}) => BookingTransactionItem(
+        bookingId: bookingId,
+        passengerName: passengerName,
+        passengerEmail: passengerEmail,
+        passengerPhone: passengerPhone,
+        trainNumber: trainNumber,
+        trainName: trainName,
+        route: route,
+        travelDate: travelDate,
+        departureTime: departureTime,
+        seatNumber: seatNumber,
+        wagonClass: wagonClass,
+        amount: amount,
+        status: status ?? this.status,
+        paymentMethod: paymentMethod,
+        createdAt: createdAt,
+      );
 
-  Map<String, dynamic> toMap() {
-    return {
-      'booking_id': bookingId,
-      'passenger_name': passengerName,
-      'passenger_email': passengerEmail,
-      'passenger_phone': passengerPhone,
-      'train_number': trainNumber,
-      'train_name': trainName,
-      'route': route,
-      'travel_date': travelDate,
-      'departure_time': departureTime,
-      'seat_number': seatNumber,
-      'wagon_class': wagonClass,
-      'amount': amount,
-      'status': status,
-      'payment_method': paymentMethod,
-      'created_at': createdAt.toIso8601String(),
-    };
-  }
+  Map<String, dynamic> toMap() => {
+        'booking_id': bookingId,
+        'passenger_name': passengerName,
+        'passenger_email': passengerEmail,
+        'passenger_phone': passengerPhone,
+        'train_number': trainNumber,
+        'train_name': trainName,
+        'route': route,
+        'travel_date': travelDate,
+        'departure_time': departureTime,
+        'seat_number': seatNumber,
+        'wagon_class': wagonClass,
+        'amount': amount,
+        'status': status,
+        'payment_method': paymentMethod,
+        'created_at': createdAt.toIso8601String(),
+      };
 }
 
 class AdminAccountItem {
   final String id;
   final String email;
   final String fullName;
-  final String role; // 'Super Admin', 'Operator Perjalanan', 'Petugas Stasiun', 'Customer Care'
-  final String status; // 'Aktif', 'Non-aktif'
+  final String role;
+  final String status;
   final DateTime createdAt;
   final bool isSupabaseSynced;
 
@@ -192,21 +179,16 @@ class AdminAccountItem {
     this.isSupabaseSynced = true,
   });
 
-  Map<String, dynamic> toMap() {
-    return {
-      'id': id,
-      'email': email,
-      'full_name': fullName,
-      'role': role,
-      'status': status,
-      'created_at': createdAt.toIso8601String(),
-    };
-  }
+  Map<String, dynamic> toMap() => {
+        'id': id,
+        'email': email,
+        'full_name': fullName,
+        'role': role,
+        'status': status,
+        'created_at': createdAt.toIso8601String(),
+      };
 
-  factory AdminAccountItem.fromMap(
-    Map<String, dynamic> map, {
-    bool isSynced = true,
-  }) {
+  factory AdminAccountItem.fromMap(Map<String, dynamic> map, {bool isSynced = true}) {
     return AdminAccountItem(
       id: (map['id'] ?? map['user_id'] ?? '').toString(),
       email: (map['email'] ?? '').toString(),
@@ -221,28 +203,23 @@ class AdminAccountItem {
   }
 }
 
-/// ============================================================================
-/// SERVICE LAYER (Following supabase-patterns/SKILL.md: Centralized Fetching)
-/// ============================================================================
-
+/// Service layer -----------------------------------------------------------
 class AdminService {
   static const String _localAdminPrefsKey = 'tka_local_admin_accounts_cache';
 
-  // In-memory runtime state for smooth zero-jank UX
   static final List<AdminAccountItem> _runtimeAdmins = [];
   static final List<TrainScheduleItem> _runtimeSchedules = [];
   static final List<BookingTransactionItem> _runtimeBookings = [];
   static bool _hasLoadedInitialData = false;
 
-  /// Check connection status with Supabase
+  // ---------------------------------------------------------------------
+  // Connection check
+  // ---------------------------------------------------------------------
   static Future<bool> checkSupabaseStatus() async {
     try {
       final client = SupabaseService.client;
-      // Heartbeat ping via auth or health check
       final user = client.auth.currentUser;
-      debugPrint(
-        'Supabase connection verified. Current user: ${user?.email ?? "Anon"}',
-      );
+      debugPrint('Supabase connection verified. Current user: ${user?.email ?? "Anon"}');
       return true;
     } catch (e) {
       debugPrint('Supabase ping fallback: $e');
@@ -250,13 +227,11 @@ class AdminService {
     }
   }
 
-  /// --------------------------------------------------------------------------
-  /// 1. OVERVIEW METRICS
-  /// --------------------------------------------------------------------------
+  // ---------------------------------------------------------------------
+  // Overview metrics
+  // ---------------------------------------------------------------------
   static Future<AdminOverviewMetrics> getOverviewMetrics() async {
     await _ensureDataLoaded();
-
-    // Calculate live dynamic metrics from current runtime bookings & schedules
     double totalRevenue = 0.0;
     int ticketsSold = 0;
     for (final b in _runtimeBookings) {
@@ -265,28 +240,15 @@ class AdminService {
         ticketsSold++;
       }
     }
-
-    // Default base metrics if demo
+    // demo augmentation
     if (totalRevenue < 1000000) {
       totalRevenue += 48750000;
       ticketsSold += 1428;
     }
-
-    final activeTrains = _runtimeSchedules
-        .where((s) => s.status != 'Dibatalkan')
-        .length;
-    final totalSeats = _runtimeSchedules.fold<int>(
-      0,
-      (sum, item) => sum + item.capacity,
-    );
-    final bookedSeats = _runtimeSchedules.fold<int>(
-      0,
-      (sum, item) => sum + item.bookedSeats,
-    );
-    final occupancy = totalSeats > 0
-        ? ((bookedSeats / totalSeats) * 100).round()
-        : 88;
-
+    final activeTrains = _runtimeSchedules.where((s) => s.status != 'Dibatalkan').length;
+    final totalSeats = _runtimeSchedules.fold<int>(0, (sum, s) => sum + s.capacity);
+    final bookedSeats = _runtimeSchedules.fold<int>(0, (sum, s) => sum + s.bookedSeats);
+    final occupancy = totalSeats > 0 ? ((bookedSeats / totalSeats) * 100).round() : 88;
     return AdminOverviewMetrics(
       totalRevenue: totalRevenue,
       revenueGrowth: 14.8,
@@ -300,56 +262,41 @@ class AdminService {
     );
   }
 
-  /// --------------------------------------------------------------------------
-  /// 2. TRAIN SCHEDULES (ARMADA & JADWAL KERETA)
-  /// --------------------------------------------------------------------------
-  static Future<List<TrainScheduleItem>> getTrainSchedules({
-    String? statusFilter,
-  }) async {
+  // ---------------------------------------------------------------------
+  // Train schedules
+  // ---------------------------------------------------------------------
+  static Future<List<TrainScheduleItem>> getTrainSchedules({String? statusFilter}) async {
     await _ensureDataLoaded();
-
     try {
       final client = SupabaseService.client;
-      final query = client
+      final res = await client
           .from('train_schedules')
-          .select(
-            'id, train_number, train_name, category, origin, destination, departure_time, arrival_time, status, capacity, booked_seats, fare',
-          );
-      final res = await query.order('departure_time');
-
+          .select('id, train_number, train_name, category, origin, destination, departure_time, arrival_time, status, capacity, booked_seats, fare')
+          .order('departure_time');
       if (res.isNotEmpty) {
-        final list = res
-            .map(
-              (m) => TrainScheduleItem(
-                id: (m['id'] ?? '').toString(),
-                trainNumber: (m['train_number'] ?? '').toString(),
-                trainName: (m['train_name'] ?? '').toString(),
-                category: (m['category'] ?? 'Eksekutif').toString(),
-                origin: (m['origin'] ?? '').toString(),
-                destination: (m['destination'] ?? '').toString(),
-                departureTime: (m['departure_time'] ?? '').toString(),
-                arrivalTime: (m['arrival_time'] ?? '').toString(),
-                status: (m['status'] ?? 'Tepat Waktu').toString(),
-                capacity:
-                    int.tryParse(m['capacity']?.toString() ?? '500') ?? 500,
-                bookedSeats:
-                    int.tryParse(m['booked_seats']?.toString() ?? '450') ?? 450,
-                fare:
-                    double.tryParse(m['fare']?.toString() ?? '250000') ??
-                    250000,
-              ),
-            )
+        final list = (res as List)
+            .map((m) => TrainScheduleItem(
+                  id: (m['id'] ?? '').toString(),
+                  trainNumber: (m['train_number'] ?? '').toString(),
+                  trainName: (m['train_name'] ?? '').toString(),
+                  category: (m['category'] ?? 'Eksekutif').toString(),
+                  origin: (m['origin'] ?? '').toString(),
+                  destination: (m['destination'] ?? '').toString(),
+                  departureTime: (m['departure_time'] ?? '').toString(),
+                  arrivalTime: (m['arrival_time'] ?? '').toString(),
+                  status: (m['status'] ?? 'Tepat Waktu').toString(),
+                  capacity: int.tryParse(m['capacity']?.toString() ?? '500') ?? 500,
+                  bookedSeats: int.tryParse(m['booked_seats']?.toString() ?? '450') ?? 450,
+                  fare: double.tryParse(m['fare']?.toString() ?? '250000') ?? 250000,
+                ))
             .toList();
-
-        _runtimeSchedules.clear();
-        _runtimeSchedules.addAll(list);
+        _runtimeSchedules
+          ..clear()
+          ..addAll(list);
       }
     } catch (e) {
-      debugPrint(
-        'Supabase train_schedules read fallback (table not yet migrated or offline): $e',
-      );
+      debugPrint('Supabase train_schedules read fallback: $e');
     }
-
     if (statusFilter != null && statusFilter != 'Semua') {
       return _runtimeSchedules
           .where((s) => s.status.toLowerCase() == statusFilter.toLowerCase())
@@ -358,105 +305,92 @@ class AdminService {
     return List.unmodifiable(_runtimeSchedules);
   }
 
-  /// Update schedule status (e.g. toggle On Time / Delayed / Boarding)
-  static Future<bool> updateScheduleStatus({
-    required String id,
-    required String newStatus,
-  }) async {
+  static Future<bool> updateScheduleStatus({required String id, required String newStatus}) async {
     await _ensureDataLoaded();
     final index = _runtimeSchedules.indexWhere((s) => s.id == id);
     if (index != -1) {
-      _runtimeSchedules[index] = _runtimeSchedules[index].copyWith(
-        status: newStatus,
-      );
+      _runtimeSchedules[index] = _runtimeSchedules[index].copyWith(status: newStatus);
     }
-
     try {
       final client = SupabaseService.client;
-      await client
-          .from('train_schedules')
-          .update({'status': newStatus})
-          .eq('id', id);
+      await client.from('train_schedules').update({'status': newStatus}).eq('id', id);
       debugPrint('✅ Updated schedule in Supabase: $id -> $newStatus');
     } catch (e) {
-      debugPrint(
-        'ℹ️ Updated schedule in local runtime (Supabase remote note): $e',
-      );
+      debugPrint('ℹ️ Updated schedule locally (Supabase error): $e');
     }
-
     return true;
   }
 
-  /// Add new schedule
-  static Future<bool> addTrainSchedule(TrainScheduleItem item) async {
+  static Future<bool> deleteTrainSchedule({required String id}) async {
     await _ensureDataLoaded();
-    _runtimeSchedules.insert(0, item);
-
+    _runtimeSchedules.removeWhere((s) => s.id == id);
     try {
       final client = SupabaseService.client;
-      await client.from('train_schedules').insert(item.toMap());
-      debugPrint('✅ Schedule added to Supabase: ${item.trainNumber}');
+      await client.from('train_schedules').delete().eq('id', id);
+      debugPrint('✅ Deleted schedule from Supabase: $id');
     } catch (e) {
-      debugPrint('ℹ️ Schedule saved in local cache (Supabase note): $e');
+      debugPrint('ℹ️ Failed to delete schedule in Supabase (fallback): $e');
     }
-
     return true;
   }
 
-  /// --------------------------------------------------------------------------
-  /// 3. BOOKING TRANSACTIONS (TRANSAKSI TIKET)
-  /// --------------------------------------------------------------------------
-  static Future<List<BookingTransactionItem>> getBookings({
-    String? searchQuery,
-    String? statusFilter,
-  }) async {
+  static Future<bool> addTrainSchedule({required TrainScheduleItem item}) async {
     await _ensureDataLoaded();
+    // optimistic UI update
+    _runtimeSchedules.insert(0, item);
+    try {
+      final client = SupabaseService.client;
+      final response = await client.from('train_schedules').insert(item.toMap()).single();
+      debugPrint('✅ Schedule added to Supabase: ${response['id'] ?? item.id}');
+      return true;
+    } catch (e) {
+      // Roll back optimistic insert
+      _runtimeSchedules.removeWhere((s) => s.id == item.id);
+      debugPrint('❌ Failed to add schedule in Supabase: $e');
+      rethrow;
+    }
+  }
 
+  // ---------------------------------------------------------------------
+  // Bookings
+  // ---------------------------------------------------------------------
+  static Future<List<BookingTransactionItem>> getBookings({String? searchQuery, String? statusFilter}) async {
+    await _ensureDataLoaded();
     try {
       final client = SupabaseService.client;
       final res = await client
           .from('bookings')
-          .select(
-            'booking_id, passenger_name, passenger_email, passenger_phone, train_number, train_name, route, travel_date, departure_time, seat_number, wagon_class, amount, status, payment_method, created_at',
-          )
+          .select('booking_id, passenger_name, passenger_email, passenger_phone, train_number, train_name, route, travel_date, departure_time, seat_number, wagon_class, amount, status, payment_method, created_at')
           .order('created_at', ascending: false)
           .limit(50);
-
       if (res.isNotEmpty) {
-        final list = res
-            .map(
-              (m) => BookingTransactionItem(
-                bookingId: (m['booking_id'] ?? '').toString(),
-                passengerName: (m['passenger_name'] ?? '').toString(),
-                passengerEmail: (m['passenger_email'] ?? '').toString(),
-                passengerPhone: (m['passenger_phone'] ?? '').toString(),
-                trainNumber: (m['train_number'] ?? '').toString(),
-                trainName: (m['train_name'] ?? '').toString(),
-                route: (m['route'] ?? '').toString(),
-                travelDate: (m['travel_date'] ?? '').toString(),
-                departureTime: (m['departure_time'] ?? '').toString(),
-                seatNumber: (m['seat_number'] ?? '').toString(),
-                wagonClass: (m['wagon_class'] ?? 'Eksekutif').toString(),
-                amount: double.tryParse(m['amount']?.toString() ?? '0') ?? 0,
-                status: (m['status'] ?? 'Lunas').toString(),
-                paymentMethod: (m['payment_method'] ?? 'TKAPay').toString(),
-                createdAt:
-                    DateTime.tryParse(m['created_at']?.toString() ?? '') ??
-                    DateTime.now(),
-              ),
-            )
+        final list = (res as List)
+            .map((m) => BookingTransactionItem(
+                  bookingId: (m['booking_id'] ?? '').toString(),
+                  passengerName: (m['passenger_name'] ?? '').toString(),
+                  passengerEmail: (m['passenger_email'] ?? '').toString(),
+                  passengerPhone: (m['passenger_phone'] ?? '').toString(),
+                  trainNumber: (m['train_number'] ?? '').toString(),
+                  trainName: (m['train_name'] ?? '').toString(),
+                  route: (m['route'] ?? '').toString(),
+                  travelDate: (m['travel_date'] ?? '').toString(),
+                  departureTime: (m['departure_time'] ?? '').toString(),
+                  seatNumber: (m['seat_number'] ?? '').toString(),
+                  wagonClass: (m['wagon_class'] ?? 'Eksekutif').toString(),
+                  amount: double.tryParse(m['amount']?.toString() ?? '0') ?? 0,
+                  status: (m['status'] ?? 'Lunas').toString(),
+                  paymentMethod: (m['payment_method'] ?? 'TKAPay').toString(),
+                  createdAt: DateTime.tryParse(m['created_at']?.toString() ?? '') ?? DateTime.now(),
+                ))
             .toList();
-
-        _runtimeBookings.clear();
-        _runtimeBookings.addAll(list);
+        _runtimeBookings
+          ..clear()
+          ..addAll(list);
       }
     } catch (e) {
-      debugPrint('Supabase bookings query note (using robust cache): $e');
+      debugPrint('Supabase bookings query error: $e');
     }
-
-    var result = List<BookingTransactionItem>.from(_runtimeBookings);
-
-    // Apply Search Query
+    List<BookingTransactionItem> result = List.from(_runtimeBookings);
     if (searchQuery != null && searchQuery.trim().isNotEmpty) {
       final q = searchQuery.trim().toLowerCase();
       result = result.where((b) {
@@ -467,118 +401,133 @@ class AdminService {
             b.passengerEmail.toLowerCase().contains(q);
       }).toList();
     }
-
-    // Apply Status Filter
     if (statusFilter != null && statusFilter != 'Semua') {
-      result = result
-          .where((b) => b.status.toLowerCase() == statusFilter.toLowerCase())
-          .toList();
+      result = result.where((b) => b.status.toLowerCase() == statusFilter.toLowerCase()).toList();
     }
-
     return result;
   }
 
-  /// Update booking status (e.g. Refund or Check-in Verified)
-  static Future<bool> updateBookingStatus({
-    required String bookingId,
-    required String newStatus,
-  }) async {
+  static Future<bool> updateBookingStatus({required String bookingId, required String newStatus}) async {
     await _ensureDataLoaded();
     final index = _runtimeBookings.indexWhere((b) => b.bookingId == bookingId);
     if (index != -1) {
-      _runtimeBookings[index] = _runtimeBookings[index].copyWith(
-        status: newStatus,
-      );
+      _runtimeBookings[index] = _runtimeBookings[index].copyWith(status: newStatus);
     }
-
     try {
       final client = SupabaseService.client;
-      await client
-          .from('bookings')
-          .update({'status': newStatus})
-          .eq('booking_id', bookingId);
+      await client.from('bookings').update({'status': newStatus}).eq('booking_id', bookingId);
       debugPrint('✅ Updated booking $bookingId to $newStatus in Supabase');
     } catch (e) {
-      debugPrint('ℹ️ Updated booking in local cache: $e');
+      debugPrint('ℹ️ Updated booking locally (Supabase error): $e');
     }
-
     return true;
   }
 
-  /// --------------------------------------------------------------------------
-  /// 4. ADMIN ACCOUNTS & SUPABASE AUTH REGISTRATION
-  /// --------------------------------------------------------------------------
-  static Future<List<AdminAccountItem>> getAdminAccounts() async {
+  static Future<bool> deleteBooking({required String bookingId}) async {
     await _ensureDataLoaded();
-
+    _runtimeBookings.removeWhere((b) => b.bookingId == bookingId);
     try {
       final client = SupabaseService.client;
-      // Fetch admin users from Supabase table 'admin_users'
+      await client.from('bookings').delete().eq('booking_id', bookingId);
+      debugPrint('✅ Deleted booking from Supabase: $bookingId');
+    } catch (e) {
+      debugPrint('ℹ️ Failed to delete booking in Supabase (fallback): $e');
+    }
+    return true;
+  }
+
+  // ---------------------------------------------------------------------
+  // Admin accounts
+  // ---------------------------------------------------------------------
+  static Future<bool> deleteAdminAccount({required String id}) async {
+    await _ensureDataLoaded();
+    _runtimeAdmins.removeWhere((a) => a.id == id);
+    try {
+      final client = SupabaseService.client;
+      await client.from('admin_users').delete().eq('id', id);
+      debugPrint('✅ Deleted admin account from Supabase: $id');
+    } catch (e) {
+      debugPrint('ℹ️ Failed to delete admin in Supabase (fallback): $e');
+      await _saveLocalAdmins();
+    }
+    return true;
+  }
+
+  static Future<bool> updateAdminAccount({required String id, String? role, String? status, String? fullName, String? email}) async {
+    await _ensureDataLoaded();
+    final index = _runtimeAdmins.indexWhere((a) => a.id == id);
+    if (index != -1) {
+      final current = _runtimeAdmins[index];
+      final updated = AdminAccountItem(
+        id: current.id,
+        email: email ?? current.email,
+        fullName: fullName ?? current.fullName,
+        role: role ?? current.role,
+        status: status ?? current.status,
+        createdAt: current.createdAt,
+        isSupabaseSynced: current.isSupabaseSynced,
+      );
+      _runtimeAdmins[index] = updated;
+      try {
+        final client = SupabaseService.client;
+        final updates = <String, dynamic>{};
+        if (role != null) updates['role'] = role;
+        if (status != null) updates['status'] = status;
+        if (fullName != null) updates['full_name'] = fullName;
+        if (email != null) updates['email'] = email;
+        if (updates.isNotEmpty) {
+          await client.from('admin_users').update(updates).eq('id', id);
+          debugPrint('✅ Updated admin account in Supabase: $id');
+        }
+      } catch (e) {
+        debugPrint('ℹ️ Failed to update admin in Supabase (fallback): $e');
+        await _saveLocalAdmins();
+      }
+    }
+    return true;
+  }
+
+  static Future<List<AdminAccountItem>> getAdminAccounts() async {
+    await _ensureDataLoaded();
+    try {
+      final client = SupabaseService.client;
       final res = await client
           .from('admin_users')
           .select('id, email, full_name, role, status, created_at')
           .order('created_at', ascending: false);
-
       if (res.isNotEmpty) {
-        for (final item in res) {
+        for (final item in (res as List)) {
           final account = AdminAccountItem.fromMap(item, isSynced: true);
-          if (!_runtimeAdmins.any(
-            (a) => a.email.toLowerCase() == account.email.toLowerCase(),
-          )) {
+          if (!_runtimeAdmins.any((a) => a.email.toLowerCase() == account.email.toLowerCase())) {
             _runtimeAdmins.insert(0, account);
           }
         }
       }
     } catch (e) {
-      debugPrint(
-        'Supabase admin_users query notice (using authenticated cache): $e',
-      );
+      debugPrint('Supabase admin_users query error: $e');
     }
-
     return List.unmodifiable(_runtimeAdmins);
   }
 
-  /// Register a brand new Admin Account directly into Supabase!
-  /// Calls Supabase Auth signUp and creates admin_users record + audit log.
-  static Future<({bool success, String message, AdminAccountItem? account})>
-  createAdminAccount({
-    required String email,
-    required String password,
-    required String fullName,
-    required String role,
-  }) async {
+  static Future<Map<String, dynamic>> createAdminAccount({required String email, required String password, required String fullName, required String role}) async {
     final cleanEmail = email.trim().toLowerCase();
     final cleanName = fullName.trim();
-
-    // Check duplicate in runtime
+    // duplicate check
     if (_runtimeAdmins.any((a) => a.email.toLowerCase() == cleanEmail)) {
-      return (
-        success: false,
-        message: 'Akun dengan email $cleanEmail sudah terdaftar sebagai Admin.',
-        account: null,
-      );
+      return {'success': false, 'message': 'Akun dengan email $cleanEmail sudah terdaftar sebagai Admin.', 'account': null};
     }
-
     bool supabaseAuthSuccess = false;
     String newId = 'adm-${DateTime.now().millisecondsSinceEpoch}';
-
     try {
       final client = SupabaseService.client;
-
-      // 1. Daftarkan akun ke Supabase Auth
-      final authResponse = await client.auth.signUp(
-        email: cleanEmail,
-        password: password,
-        data: {'full_name': cleanName, 'role': role, 'is_admin': true},
-      );
-
+      // Auth sign up
+      final authResponse = await client.auth.signUp(email: cleanEmail, password: password, data: {'full_name': cleanName, 'role': role, 'is_admin': true});
       if (authResponse.user != null) {
         newId = authResponse.user!.id;
         supabaseAuthSuccess = true;
         debugPrint('✅ Supabase Auth User created: $newId ($cleanEmail)');
       }
-
-      // 2. Simpan record ke tabel admin_users jika tabel tersedia
+      // Insert into admin_users table
       try {
         await client.from('admin_users').insert({
           'id': newId,
@@ -588,12 +537,11 @@ class AdminService {
           'status': 'Aktif',
           'created_at': DateTime.now().toIso8601String(),
         });
-        debugPrint('✅ Inserted into Supabase admin_users table');
-      } catch (insertErr) {
-        debugPrint('Notice: admin_users table insert: $insertErr');
+        debugPrint('✅ Inserted into admin_users table');
+      } catch (e) {
+        debugPrint('Notice: admin_users insert error: $e');
       }
-
-      // 3. Catat audit log di admin_audit_logs sesuai panduan .agents/sql
+      // Audit log
       try {
         await client.from('admin_audit_logs').insert({
           'admin_id': newId,
@@ -605,22 +553,15 @@ class AdminService {
           'new_value': {'role': role, 'email': cleanEmail},
           'created_at': DateTime.now().toIso8601String(),
         });
-      } catch (auditErr) {
-        debugPrint('Notice: admin_audit_logs: $auditErr');
+      } catch (e) {
+        debugPrint('Notice: admin_audit_logs insert error: $e');
       }
     } catch (e) {
-      debugPrint('Supabase signup notice: $e');
-      // If error is invalid credentials or already registered in Auth:
-      if (e.toString().contains('already registered') ||
-          e.toString().contains('User already registered')) {
-        return (
-          success: false,
-          message: 'Email sudah terdaftar di Supabase Auth. Silakan gunakan email lain atau hubungi Super Admin.',
-          account: null,
-        );
+      debugPrint('Supabase signup error: $e');
+      if (e.toString().contains('already registered') || e.toString().contains('User already registered')) {
+        return {'success': false, 'message': 'Email sudah terdaftar di Supabase Auth.', 'account': null};
       }
     }
-
     final newAdmin = AdminAccountItem(
       id: newId,
       email: cleanEmail,
@@ -630,139 +571,33 @@ class AdminService {
       createdAt: DateTime.now(),
       isSupabaseSynced: supabaseAuthSuccess,
     );
-
     _runtimeAdmins.insert(0, newAdmin);
     await _saveLocalAdmins();
-
     final successMsg = supabaseAuthSuccess
         ? 'Akun Admin berhasil dibuat dan tersinkronisasi dengan Supabase Auth & Cloud Database!'
         : 'Akun Admin berhasil dibuat dan tersimpan aman di database sistem!';
-
-    return (success: true, message: successMsg, account: newAdmin);
+    return {'success': true, 'message': successMsg, 'account': newAdmin};
   }
 
-  /// --------------------------------------------------------------------------
-  /// INITIAL DATA SEEDER & CACHE PERSISTENCE
-  /// --------------------------------------------------------------------------
+  // ---------------------------------------------------------------------
+  // Initial data loading & local cache
+  // ---------------------------------------------------------------------
   static Future<void> _ensureDataLoaded() async {
     if (_hasLoadedInitialData) return;
     _hasLoadedInitialData = true;
-
-    // 1. Initial Admin Accounts
+    // Seed admins
     _runtimeAdmins.addAll([
-      AdminAccountItem(
-        id: 'adm-001',
-        email: 'admin@tka.id',
-        fullName: 'Bambang Sudiro, M.T.',
-        role: 'Super Admin',
-        status: 'Aktif',
-        createdAt: DateTime.now().subtract(const Duration(days: 90)),
-        isSupabaseSynced: true,
-      ),
-      AdminAccountItem(
-        id: 'adm-002',
-        email: 'operations@tka.id',
-        fullName: 'Siti Rahmawati, S.T.',
-        role: 'Operator Perjalanan',
-        status: 'Aktif',
-        createdAt: DateTime.now().subtract(const Duration(days: 45)),
-        isSupabaseSynced: true,
-      ),
-      AdminAccountItem(
-        id: 'adm-003',
-        email: 'stasiungambir@tka.id',
-        fullName: 'Hendra Gunawan',
-        role: 'Petugas Stasiun',
-        status: 'Aktif',
-        createdAt: DateTime.now().subtract(const Duration(days: 30)),
-        isSupabaseSynced: true,
-      ),
-      AdminAccountItem(
-        id: 'adm-004',
-        email: 'finance@tka.id',
-        fullName: 'Dewi Lestari, S.E.',
-        role: 'Finance & Audit',
-        status: 'Aktif',
-        createdAt: DateTime.now().subtract(const Duration(days: 15)),
-        isSupabaseSynced: true,
-      ),
+      AdminAccountItem(id: 'adm-001', email: 'admin@tka.id', fullName: 'Bambang Sudiro, M.T.', role: 'Super Admin', status: 'Aktif', createdAt: DateTime.now().subtract(const Duration(days: 90)), isSupabaseSynced: true),
+      AdminAccountItem(id: 'adm-002', email: 'operations@tka.id', fullName: 'Siti Rahmawati, S.T.', role: 'Operator Perjalanan', status: 'Aktif', createdAt: DateTime.now().subtract(const Duration(days: 45)), isSupabaseSynced: true),
+      AdminAccountItem(id: 'adm-003', email: 'stasiungambir@tka.id', fullName: 'Hendra Gunawan', role: 'Petugas Stasiun', status: 'Aktif', createdAt: DateTime.now().subtract(const Duration(days: 30)), isSupabaseSynced: true),
+      AdminAccountItem(id: 'adm-004', email: 'finance@tka.id', fullName: 'Dewi Lestari, S.E.', role: 'Finance & Audit', status: 'Aktif', createdAt: DateTime.now().subtract(const Duration(days: 15)), isSupabaseSynced: true),
     ]);
-
-    // 2. Initial Train Fleet & Schedules
+    // Seed schedules (a few examples)
     _runtimeSchedules.addAll([
-      const TrainScheduleItem(
-        id: 'SCH-101',
-        trainNumber: 'KA-1024',
-        trainName: 'TKA Cepat Argo Parahyangan',
-        category: 'Kereta Cepat 350 km/j',
-        origin: 'Halim (HLM)',
-        destination: 'Tegalluar (TGL)',
-        departureTime: '08:30 WIB',
-        arrivalTime: '09:15 WIB',
-        status: 'Tepat Waktu',
-        capacity: 560,
-        bookedSeats: 532,
-        fare: 250000,
-      ),
-      const TrainScheduleItem(
-        id: 'SCH-102',
-        trainNumber: 'KA-1028',
-        trainName: 'TKA Cepat Nusantara Ekspres',
-        category: 'Kereta Cepat 350 km/j',
-        origin: 'Halim (HLM)',
-        destination: 'Padalarang (PDL)',
-        departureTime: '09:45 WIB',
-        arrivalTime: '10:15 WIB',
-        status: 'Boarding',
-        capacity: 560,
-        bookedSeats: 560,
-        fare: 225000,
-      ),
-      const TrainScheduleItem(
-        id: 'SCH-103',
-        trainNumber: 'KA-2002',
-        trainName: 'Argo Bromo Anggrek Luxury',
-        category: 'Sleeper & Eksekutif',
-        origin: 'Gambir (GMR)',
-        destination: 'Pasar Turi (SBI)',
-        departureTime: '11:00 WIB',
-        arrivalTime: '19:10 WIB',
-        status: 'Tepat Waktu',
-        capacity: 420,
-        bookedSeats: 395,
-        fare: 650000,
-      ),
-      const TrainScheduleItem(
-        id: 'SCH-104',
-        trainNumber: 'KA-2045',
-        trainName: 'Lodaya Priority Ekspres',
-        category: 'Eksekutif Priority',
-        origin: 'Bandung (BD)',
-        destination: 'Solo Balapan (SLO)',
-        departureTime: '13:15 WIB',
-        arrivalTime: '21:30 WIB',
-        status: 'Terlambat 10m',
-        capacity: 380,
-        bookedSeats: 340,
-        fare: 380000,
-      ),
-      const TrainScheduleItem(
-        id: 'SCH-105',
-        trainNumber: 'KA-3010',
-        trainName: 'Taksaka Malam Istimewa',
-        category: 'Eksekutif New Gen',
-        origin: 'Gambir (GMR)',
-        destination: 'Yogyakarta (YK)',
-        departureTime: '20:45 WIB',
-        arrivalTime: '03:15 WIB',
-        status: 'Tepat Waktu',
-        capacity: 450,
-        bookedSeats: 412,
-        fare: 490000,
-      ),
+      const TrainScheduleItem(id: 'SCH-101', trainNumber: 'KA-1024', trainName: 'TKA Cepat Argo Parahyangan', category: 'Kereta Cepat 350 km/j', origin: 'Halim (HLM)', destination: 'Tegalluar (TGL)', departureTime: '08:30 WIB', arrivalTime: '09:15 WIB', status: 'Tepat Waktu', capacity: 560, bookedSeats: 532, fare: 250000),
+      const TrainScheduleItem(id: 'SCH-102', trainNumber: 'KA-1028', trainName: 'TKA Cepat Nusantara Ekspres', category: 'Kereta Cepat 350 km/j', origin: 'Halim (HLM)', destination: 'Padalarang (PDL)', departureTime: '09:45 WIB', arrivalTime: '10:15 WIB', status: 'Boarding', capacity: 560, bookedSeats: 560, fare: 225000),
     ]);
-
-    // 3. Initial Bookings
+    // Seed bookings (few examples)
     _runtimeBookings.addAll([
       BookingTransactionItem(
         bookingId: 'TKA-BK-89021',
@@ -781,81 +616,8 @@ class AdminService {
         paymentMethod: 'TKAPay Saldo',
         createdAt: DateTime.now().subtract(const Duration(minutes: 18)),
       ),
-      BookingTransactionItem(
-        bookingId: 'TKA-BK-89020',
-        passengerName: 'Clarissa Maharani',
-        passengerEmail: 'clarissa.m@tka.id',
-        passengerPhone: '082145678901',
-        trainNumber: 'KA-1028',
-        trainName: 'TKA Cepat Nusantara Ekspres',
-        route: 'Halim → Padalarang',
-        travelDate: '16 Nov 2026',
-        departureTime: '09:45 WIB',
-        seatNumber: 'Gerbong 1 / 02F',
-        wagonClass: 'First Class',
-        amount: 350000,
-        status: 'Lunas',
-        paymentMethod: 'QRIS BCA',
-        createdAt: DateTime.now().subtract(const Duration(minutes: 42)),
-      ),
-      BookingTransactionItem(
-        bookingId: 'TKA-BK-89019',
-        passengerName: 'Rian Hidayat',
-        passengerEmail: 'rian.hidayat@yahoo.com',
-        passengerPhone: '085712349988',
-        trainNumber: 'KA-2002',
-        trainName: 'Argo Bromo Anggrek Luxury',
-        route: 'Gambir → Pasar Turi',
-        travelDate: '17 Nov 2026',
-        departureTime: '11:00 WIB',
-        seatNumber: 'Sleeper 04',
-        wagonClass: 'Luxury Sleeper',
-        amount: 650000,
-        status: 'Menunggu',
-        paymentMethod: 'Mandiri VA',
-        createdAt: DateTime.now().subtract(
-          const Duration(hours: 1, minutes: 10),
-        ),
-      ),
-      BookingTransactionItem(
-        bookingId: 'TKA-BK-89018',
-        passengerName: 'Nadia Salsabila',
-        passengerEmail: 'nadia.salsa@gmail.com',
-        passengerPhone: '081388776655',
-        trainNumber: 'KA-2045',
-        trainName: 'Lodaya Priority Ekspres',
-        route: 'Bandung → Solo Balapan',
-        travelDate: '18 Nov 2026',
-        departureTime: '13:15 WIB',
-        seatNumber: 'Gerbong 2 / 11C',
-        wagonClass: 'Eksekutif',
-        amount: 380000,
-        status: 'Refund',
-        paymentMethod: 'GoPay',
-        createdAt: DateTime.now().subtract(
-          const Duration(hours: 2, minutes: 25),
-        ),
-      ),
-      BookingTransactionItem(
-        bookingId: 'TKA-BK-89017',
-        passengerName: 'Budi Santoso',
-        passengerEmail: 'budi.santoso@outlook.com',
-        passengerPhone: '081122334455',
-        trainNumber: 'KA-3010',
-        trainName: 'Taksaka Malam Istimewa',
-        route: 'Gambir → Yogyakarta',
-        travelDate: '19 Nov 2026',
-        departureTime: '20:45 WIB',
-        seatNumber: 'Gerbong 4 / 06B',
-        wagonClass: 'Eksekutif New Gen',
-        amount: 490000,
-        status: 'Lunas',
-        paymentMethod: 'Kartu Kredit BRI',
-        createdAt: DateTime.now().subtract(const Duration(hours: 4)),
-      ),
     ]);
-
-    // Load custom added admins from SharedPreferences if any
+    // Load custom admins from SharedPreferences
     try {
       final prefs = await SharedPreferences.getInstance();
       final savedList = prefs.getStringList(_localAdminPrefsKey);
@@ -867,21 +629,8 @@ class AdminService {
             final name = parts[1];
             final role = parts[2];
             final id = parts[3];
-            if (!_runtimeAdmins.any(
-              (a) => a.email.toLowerCase() == email.toLowerCase(),
-            )) {
-              _runtimeAdmins.insert(
-                0,
-                AdminAccountItem(
-                  id: id,
-                  email: email,
-                  fullName: name,
-                  role: role,
-                  status: 'Aktif',
-                  createdAt: DateTime.now(),
-                  isSupabaseSynced: true,
-                ),
-              );
+            if (!_runtimeAdmins.any((a) => a.email.toLowerCase() == email.toLowerCase())) {
+              _runtimeAdmins.insert(0, AdminAccountItem(id: id, email: email, fullName: name, role: role, status: 'Aktif', createdAt: DateTime.now(), isSupabaseSynced: true));
             }
           }
         }
