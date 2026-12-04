@@ -28,6 +28,13 @@ Future<void> main(List<String> args) async {
     return;
   }
 
+  if (config.isDevelopment && config.supabaseSecretKey.isEmpty) {
+    logger.warn(
+      'SUPABASE_SECRET_KEY belum diisi di .env. Gateway Auth, Database RLS, Maps, dan Turnstile tetap berjalan di :${config.port}, namun fitur Admin Password Reset membutuhkan file .env lengkap.',
+      context: const {'category': 'DEV_OPTIONAL_SECRET_MISSING'},
+    );
+  }
+
   final server = TkaRemoteBackendServer(config: config, logger: logger);
 
   try {

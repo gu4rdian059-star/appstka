@@ -114,6 +114,20 @@ void main() {
         );
       }
 
+      if (path == '/api/security/turnstile/verify') {
+        // Pastikan header apikey & Authorization TIDAK pernah dikirim ke endpoint verify
+        expect(req.headers.containsKey('apikey'), isFalse);
+        expect(req.headers.containsKey('Authorization'), isFalse);
+        return http.Response(
+          jsonEncode({
+            'verified': true,
+            'message': 'Verifikasi Cloudflare Turnstile berhasil.',
+          }),
+          200,
+          headers: {'content-type': 'application/json'},
+        );
+      }
+
       return http.Response(jsonEncode({'status': 'ok'}), 200);
     });
 
@@ -125,13 +139,24 @@ void main() {
   });
 
   group('Client Secret Boundary & AppEnv Verification', () {
-    test('AppEnv only exposes public client configuration and never stores plaintext password', () async {
+    test('AppEnv strictly routes via Remote Backend without exposing public Supabase URL or API key', () async {
       await AppEnv.load();
 
       expect(AppEnv.remoteBackendUrl, isNotEmpty);
-      expect(AppEnv.supabaseAnonKey.startsWith('sb_publishable_'), isTrue);
+      expect(AppEnv.supabaseUrl, equals(AppEnv.remoteBackendUrl));
+      expect(AppEnv.supabaseUrl.contains('supabase.co'), isFalse);
+      expect(AppEnv.supabaseAnonKey, equals(AppEnv.gatewayProtectedClientKey));
+      expect(AppEnv.supabaseAnonKey.startsWith('sb_publishable_'), isFalse);
+      expect(AppEnv.supabaseAnonKey.startsWith('sb_secret_'), isFalse);
       expect(AppEnv.turnstileSiteKey, isNotEmpty);
       expect(AppEnv.brevoSenderName, isNotEmpty);
+
+      // Pastikan Turnstile verify tidak mengirim header apikey maupun Authorization
+      final verifyRes = await RemoteBackendService.verifyTurnstileToken(
+        token: 'cf.turnstile.test.token',
+        action: 'login',
+      );
+      expect(verifyRes.verified, isTrue);
 
       // Pastikan SessionService tidak pernah menyimpan password plaintext
       await SessionService.saveUserSession(

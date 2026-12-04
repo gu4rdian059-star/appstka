@@ -82,11 +82,30 @@ class AppEnv {
     return fallback;
   }
 
+  /// Token identitas non-rahasia untuk komunikasi client -> TKA Remote Dart Backend.
+  /// Remote Dart Backend yang akan menyuntikkan Publishable Key asli di sisi server
+  /// sambil tetap mempertahankan JWT user & Row-Level Security (RLS) Supabase.
+  static const String gatewayProtectedClientKey =
+      'tka-gateway-protected-client';
+
+  /// Secara default `false` agar aplikasi Flutter SELALU mengarahkan seluruh request
+  /// melalui Remote Dart Backend (`remoteBackendUrl` / `http://localhost:8787`) dan
+  /// TIDAK PERNAH membocorkan URL `https://*.supabase.co` atau `sb_publishable_*`
+  /// ke tab Network browser.
+  static bool get allowDirectSupabaseFailover {
+    const raw = String.fromEnvironment(
+      'ALLOW_DIRECT_SUPABASE_FAILOVER',
+      defaultValue: 'false',
+    );
+    return raw.toLowerCase() == 'true' || raw == '1';
+  }
+
   /// URL proyek Supabase yang digunakan oleh `Supabase.initialize`:
-  /// - Jika Remote Backend / Local Gateway aktif, gunakan `remoteBackendUrl`.
-  /// - Jika tidak aktif, failover ke `defaultCloudSupabaseUrl` untuk operasi RLS publik yang diizinkan.
+  /// - SELALU menggunakan `remoteBackendUrl` (contoh: `http://localhost:8787`)
+  ///   agar domain upstream Supabase tidak terekspos di Network tab browser.
+  /// - Failover langsung ke cloud hanya aktif jika `ALLOW_DIRECT_SUPABASE_FAILOVER=true`.
   static String get supabaseUrl {
-    if (_gatewayReachable) {
+    if (_gatewayReachable || !allowDirectSupabaseFailover) {
       return remoteBackendUrl;
     }
     return _read(
@@ -96,9 +115,14 @@ class AppEnv {
     );
   }
 
-  /// Publishable Key Supabase (dirancang aman untuk client dengan RLS aktif).
-  /// Tidak lagi menggunakan dummy key untuk menyamarkan secret.
+  /// Key yang dikirim oleh Flutter client pada header `apikey`:
+  /// - Saat melewati Remote Dart Backend (default), menggunakan token non-rahasia
+  ///   `tka-gateway-protected-client` sehingga key Supabase asli TIDAK terlihat di browser.
+  /// - Remote Dart Backend otomatis menukarnya dengan `SUPABASE_PUBLISHABLE_KEY` di server.
   static String get supabaseAnonKey {
+    if (_gatewayReachable || !allowDirectSupabaseFailover) {
+      return gatewayProtectedClientKey;
+    }
     const definedPub = String.fromEnvironment('SUPABASE_PUBLISHABLE_KEY');
     if (definedPub.isNotEmpty) return definedPub;
 

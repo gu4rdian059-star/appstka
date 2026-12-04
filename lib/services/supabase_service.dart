@@ -60,10 +60,18 @@ class SupabaseService {
     );
     AppEnv.setGatewayReachable(gatewayUp);
     if (!gatewayUp) {
-      debugPrint(
-        'ℹ️ Remote Dart Backend (${AppEnv.remoteBackendUrl}) sedang tidak terjangkau. '
-        'Mengaktifkan Automatic Cloud Failover khusus untuk operasi RLS yang diizinkan.',
-      );
+      if (AppEnv.allowDirectSupabaseFailover) {
+        debugPrint(
+          'ℹ️ Remote Dart Backend (${AppEnv.remoteBackendUrl}) sedang tidak terjangkau. '
+          'Mengaktifkan Direct Cloud Failover karena ALLOW_DIRECT_SUPABASE_FAILOVER=true.',
+        );
+      } else {
+        debugPrint(
+          '⚠️ Remote Dart Backend (${AppEnv.remoteBackendUrl}) belum terjangkau. '
+          'Mode Strict Gateway tetap aktif (TIDAK jatuh ke link publik Supabase). '
+          'Pastikan backend menyala dengan menjalankan: dart run tool/run_dev.dart',
+        );
+      }
     }
 
     if (supabaseAnonKey == 'TEMPEL_ANON_KEY_DI_SINI' ||

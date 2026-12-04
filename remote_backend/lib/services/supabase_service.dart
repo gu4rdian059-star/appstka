@@ -200,6 +200,13 @@ class BackendSupabaseService {
     if (cleanEmail.isEmpty) {
       return (exists: false, userId: null, fullName: null);
     }
+    if (config.supabaseSecretKey.isEmpty) {
+      logger.warn(
+        'findRegisteredUserByEmail dilewati karena SUPABASE_SECRET_KEY belum dikonfigurasi di .env.',
+        context: const {'category': 'SUPABASE_SECRET_MISSING'},
+      );
+      return (exists: false, userId: null, fullName: null);
+    }
 
     // 1. Cek di tabel public.users
     try {
@@ -285,6 +292,13 @@ class BackendSupabaseService {
     String? userId,
     required String newPassword,
   }) async {
+    if (config.supabaseSecretKey.isEmpty) {
+      logger.warn(
+        'adminUpdateUserPassword gagal karena SUPABASE_SECRET_KEY belum dikonfigurasi di .env.',
+        context: const {'category': 'SUPABASE_SECRET_MISSING'},
+      );
+      return false;
+    }
     final cleanEmail = email.trim().toLowerCase();
     var targetUserId = userId;
 

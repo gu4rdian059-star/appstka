@@ -125,6 +125,17 @@ class AuthService {
         );
       }
 
+      // Dalam mode Strict Gateway (default), jangan pernah melakukan request
+      // langsung ke URL publik Supabase jika gateway lokal/remote tidak menyala.
+      if (!AppEnv.allowDirectSupabaseFailover) {
+        return AuthResult(
+          success: false,
+          message:
+              'Tidak dapat terhubung ke TKA Backend Gateway (${AppEnv.remoteBackendUrl}). '
+              'Pastikan server backend aktif (jalankan: dart run tool/run_dev.dart).',
+        );
+      }
+
       AppEnv.setGatewayReachable(false);
       return _failoverDirectCloudSignUp(
         cleanEmail: cleanEmail,
@@ -338,6 +349,17 @@ class AuthService {
         return const AuthResult(
           success: false,
           message: 'Gagal memverifikasi kredensial login.',
+        );
+      }
+
+      // Dalam mode Strict Gateway (default), jangan pernah melakukan request
+      // langsung ke URL publik Supabase jika gateway lokal/remote tidak menyala.
+      if (!AppEnv.allowDirectSupabaseFailover) {
+        return AuthResult(
+          success: false,
+          message:
+              'Tidak dapat terhubung ke TKA Backend Gateway (${AppEnv.remoteBackendUrl}). '
+              'Pastikan server backend aktif (jalankan: dart run tool/run_dev.dart).',
         );
       }
 
