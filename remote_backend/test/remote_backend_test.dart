@@ -296,6 +296,17 @@ void main() {
         ),
         throwsA(isA<ConfigurationException>()),
       );
+
+      // Di mode development tanpa file .env (fresh git pull), backend tetap menyala
+      // dengan nilai publik non-rahasia tanpa pernah menyertakan secret key hardcoded.
+      final devFallbackConfig = AppConfig.load(
+        dotEnvPaths: const [],
+        overrides: const {'ENVIRONMENT': 'development'},
+      );
+      expect(devFallbackConfig.isDevelopment, isTrue);
+      expect(devFallbackConfig.supabaseUrl, isNotEmpty);
+      expect(devFallbackConfig.supabasePublishableKey, isNotEmpty);
+      expect(devFallbackConfig.supabaseSecretKey, isEmpty);
     });
   });
 

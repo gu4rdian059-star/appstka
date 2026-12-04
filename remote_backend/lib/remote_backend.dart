@@ -190,11 +190,31 @@ class TkaRemoteBackendServer {
   }
 
   Future<HttpServer> start({bool shared = true}) async {
-    final server = await HttpServer.bind(
-      config.host,
-      config.port,
-      shared: shared,
-    );
+    HttpServer server;
+    if (config.host == '0.0.0.0' || config.host == '::') {
+      try {
+        // Dual-stack binding agar baik IPv6 ([::1]) maupun IPv4 (127.0.0.1)
+        // langsung merespons `http://localhost:8787` di Windows/Chrome tanpa timeout!
+        server = await HttpServer.bind(
+          InternetAddress.anyIPv6,
+          config.port,
+          shared: shared,
+          v6Only: false,
+        );
+      } catch (_) {
+        server = await HttpServer.bind(
+          config.host,
+          config.port,
+          shared: shared,
+        );
+      }
+    } else {
+      server = await HttpServer.bind(
+        config.host,
+        config.port,
+        shared: shared,
+      );
+    }
     _httpServer = server;
     server.autoCompress = true;
 

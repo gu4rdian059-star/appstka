@@ -54,6 +54,14 @@ class AppConfig {
   static const String cloudflareAlwaysPassTestSecret =
       '1x0000000000000000000000000000000AA';
 
+  /// Nilai publik non-rahasia khusus fallback mode `development` lokal agar
+  /// developer yang baru `git pull` tanpa file `.env` tetap dapat menyalakan
+  /// Gateway (Auth/DB RLS/Maps/Turnstile) di localhost:8787 tanpa expose link Supabase.
+  static const String devDefaultPublicSupabaseUrl =
+      'https://lbjpvbwmctzuhkqdidpt.supabase.co';
+  static const String devDefaultPublicSupabasePublishableKey =
+      'sb_publishable_hjlSBckeJ06uoUd6BOdTHA_WhNjy8u1';
+
   /// Membaca konfigurasi dari file `.env` (jika tersedia) dan `Platform.environment`,
   /// lalu memvalidasi seluruh variabel penting sebelum server diizinkan berjalan.
   static AppConfig load({
@@ -128,13 +136,19 @@ class AppConfig {
     }
 
     var supabaseUrl = readVar('SUPABASE_URL', ['UPSTREAM_SUPABASE_URL']);
+    if (supabaseUrl.isEmpty && env == AppEnvironment.development) {
+      supabaseUrl = devDefaultPublicSupabaseUrl;
+    }
     if (supabaseUrl.endsWith('/')) {
       supabaseUrl = supabaseUrl.substring(0, supabaseUrl.length - 1);
     }
 
-    final supabasePublishableKey = readVar('SUPABASE_PUBLISHABLE_KEY', [
+    var supabasePublishableKey = readVar('SUPABASE_PUBLISHABLE_KEY', [
       'SUPABASE_ANON_KEY',
     ]);
+    if (supabasePublishableKey.isEmpty && env == AppEnvironment.development) {
+      supabasePublishableKey = devDefaultPublicSupabasePublishableKey;
+    }
     final supabaseSecretKey = readVar('SUPABASE_SECRET_KEY', [
       'SUPABASE_SERVICE_ROLE_KEY',
     ]);
@@ -149,7 +163,10 @@ class AppConfig {
             ? 'TKA Rail Official'
             : readVar('BREVO_SENDER_NAME');
 
-    final turnstileSecretKey = readVar('TURNSTILE_SECRET_KEY');
+    var turnstileSecretKey = readVar('TURNSTILE_SECRET_KEY');
+    if (turnstileSecretKey.isEmpty && env == AppEnvironment.development) {
+      turnstileSecretKey = cloudflareAlwaysPassTestSecret;
+    }
     final turnstileExpectedHostname = readVar('TURNSTILE_EXPECTED_HOSTNAME');
 
     final maptilerApiKey = readVar('MAPTILER_API_KEY');
@@ -167,12 +184,12 @@ class AppConfig {
     if (supabasePublishableKey.isEmpty) {
       missing.add('SUPABASE_PUBLISHABLE_KEY (atau SUPABASE_ANON_KEY)');
     }
-    if (supabaseSecretKey.isEmpty) {
-      missing.add('SUPABASE_SECRET_KEY (atau SUPABASE_SERVICE_ROLE_KEY)');
-    }
     if (turnstileSecretKey.isEmpty) missing.add('TURNSTILE_SECRET_KEY');
 
     if (env != AppEnvironment.development) {
+      if (supabaseSecretKey.isEmpty) {
+        missing.add('SUPABASE_SECRET_KEY (atau SUPABASE_SERVICE_ROLE_KEY)');
+      }
       if (brevoApiKey.isEmpty) missing.add('BREVO_API_KEY');
       if (configuredPepper.length < 16) {
         missing.add(

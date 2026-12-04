@@ -18,6 +18,26 @@ Future<void> main(List<String> args) async {
     return;
   }
 
+  final pkgConfig = File('${backendDir.path}/.dart_tool/package_config.json');
+  final needsPubGet =
+      !pkgConfig.existsSync() ||
+      !pkgConfig.readAsStringSync().contains('tka_remote_backend');
+  if (needsPubGet) {
+    stdout.writeln('📦 Menyiapkan dependensi remote_backend (dart pub get)...');
+    final pubProc = await Process.start(
+      Platform.resolvedExecutable,
+      ['pub', 'get'],
+      workingDirectory: backendDir.path,
+      mode: ProcessStartMode.inheritStdio,
+    );
+    final pubExit = await pubProc.exitCode;
+    if (pubExit != 0) {
+      stderr.writeln('❌ Gagal menjalankan dart pub get di remote_backend/.');
+      exitCode = pubExit;
+      return;
+    }
+  }
+
   final process = await Process.start(
     Platform.resolvedExecutable,
     ['run', 'bin/server.dart', ...args],

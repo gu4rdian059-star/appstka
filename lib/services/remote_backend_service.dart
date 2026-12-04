@@ -35,41 +35,54 @@ class RemoteBackendService {
   }
 
   /// Memeriksa kesehatan Remote Dart Backend / Gateway (`GET /health`).
+  /// Melakukan hingga 2 percobaan cepat agar startup lokal tidak false-negative.
   static Future<bool> checkHealth([String? overrideBaseUrl]) async {
     final baseUrl = overrideBaseUrl ?? AppEnv.remoteBackendUrl;
-    try {
-      final resp = await _httpClient
-          .get(
-            Uri.parse('$baseUrl/health'),
-            headers: const {'Accept': 'application/json'},
-          )
-          .timeout(const Duration(milliseconds: 1800));
+    for (var attempt = 0; attempt < 2; attempt++) {
+      try {
+        final resp = await _httpClient
+            .get(
+              Uri.parse('$baseUrl/health'),
+              headers: const {'Accept': 'application/json'},
+            )
+            .timeout(const Duration(milliseconds: 2000));
 
-      if (resp.statusCode == 200) {
-        final decoded = jsonDecode(resp.body);
-        if (decoded is Map &&
-            (decoded['status'] == 'ok' ||
-                decoded['service'] == 'tka-remote-dart-backend' ||
-                decoded['gateway'] == 'TKA Secure API Gateway')) {
-          return true;
+        if (resp.statusCode == 200) {
+          final decoded = jsonDecode(resp.body);
+          if (decoded is Map &&
+              (decoded['status'] == 'ok' ||
+                  decoded['service'] == 'tka-remote-dart-backend' ||
+                  decoded['gateway'] == 'TKA Secure API Gateway')) {
+            return true;
+          }
         }
+      } catch (_) {}
+      if (attempt == 0) {
+        await Future<void>.delayed(const Duration(milliseconds: 350));
       }
-    } catch (_) {}
+    }
     return false;
   }
 
-  static Map<String, String> _buildHeaders({String? idempotencyKey}) {
+  static Map<String, String> _buildHeaders({
+    String? idempotencyKey,
+    bool includeAuth = false,
+  }) {
     String? accessToken;
-    try {
-      if (SupabaseService.isInitialized) {
-        accessToken = SupabaseService.client.auth.currentSession?.accessToken;
-      }
-    } catch (_) {}
+    if (includeAuth) {
+      try {
+        if (SupabaseService.isInitialized) {
+          accessToken = SupabaseService.client.auth.currentSession?.accessToken;
+        }
+      } catch (_) {}
+    }
 
+    // KEAMANAN: Jangan pernah mengirim header `apikey` Supabase pada endpoint
+    // internal Remote Dart Backend (`/api/security/turnstile/verify`,
+    // `/api/auth/password-reset/*`, `/brevo/v3/smtp/email`).
     return <String, String>{
       'Accept': 'application/json',
       'Content-Type': 'application/json',
-      'apikey': AppEnv.supabaseAnonKey,
       if (accessToken != null && accessToken.isNotEmpty)
         'Authorization': 'Bearer $accessToken',
       if (idempotencyKey != null && idempotencyKey.isNotEmpty)
@@ -269,7 +282,10 @@ class RemoteBackendService {
       final resp = await _httpClient
           .post(
             uri,
-            headers: _buildHeaders(idempotencyKey: idempotencyKey),
+            headers: _buildHeaders(
+              idempotencyKey: idempotencyKey,
+              includeAuth: true,
+            ),
             body: jsonEncode({
               'to': [
                 {

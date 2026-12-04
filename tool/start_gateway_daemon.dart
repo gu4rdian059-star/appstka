@@ -15,18 +15,38 @@ Future<void> main(List<String> args) async {
     return;
   }
 
+  final backendDir = Directory('remote_backend');
+  final pkgConfig = File('${backendDir.path}/.dart_tool/package_config.json');
+  final needsPubGet =
+      !pkgConfig.existsSync() ||
+      !pkgConfig.readAsStringSync().contains('tka_remote_backend');
+  if (needsPubGet) {
+    stdout.writeln('📦 Menyiapkan dependensi remote_backend (dart pub get)...');
+    final pubProc = await Process.start(
+      Platform.resolvedExecutable,
+      ['pub', 'get'],
+      workingDirectory: backendDir.path,
+      mode: ProcessStartMode.inheritStdio,
+    );
+    if (await pubProc.exitCode != 0) {
+      stderr.writeln('❌ Gagal menjalankan dart pub get di remote_backend/.');
+      exitCode = 1;
+      return;
+    }
+  }
+
   stdout.writeln(
     '🛡️  Menyalakan TKA Remote Dart Backend (:8787) di background...',
   );
   await Process.start(
     Platform.resolvedExecutable,
     ['run', 'bin/server.dart'],
-    workingDirectory: 'remote_backend',
+    workingDirectory: backendDir.path,
     mode: ProcessStartMode.detached,
   );
 
-  for (var i = 0; i < 20; i++) {
-    await Future<void>.delayed(const Duration(milliseconds: 250));
+  for (var i = 0; i < 60; i++) {
+    await Future<void>.delayed(const Duration(milliseconds: 500));
     if (await _isBackendHealthy()) {
       stdout.writeln(
         '✅ TKA Remote Dart Backend aktif di http://localhost:8787',
