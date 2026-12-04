@@ -558,18 +558,19 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                             _avatarUrl = finalUrl;
                             _isUploadingAvatar = false;
                           });
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text(
-                                res.success
-                                    ? '✅ Foto profil avatar desain berhasil diunggah ke Supabase Storage!'
-                                    : '✅ Avatar desain berhasil diterapkan pada profil!',
-                              ),
-                              backgroundColor: const Color(0xFF10B981),
-                              behavior: SnackBarBehavior.floating,
-                            ),
-                          );
                         }
+                        if (!context.mounted) return;
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              res.success
+                                  ? '✅ Foto profil avatar desain berhasil diunggah ke Supabase Storage!'
+                                  : '✅ Avatar desain berhasil diterapkan pada profil!',
+                            ),
+                            backgroundColor: const Color(0xFF10B981),
+                            behavior: SnackBarBehavior.floating,
+                          ),
+                        );
                       } catch (e) {
                         debugPrint('Gagal upload avatar: $e');
                         if (mounted) setState(() => _isUploadingAvatar = false);
@@ -1176,40 +1177,38 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                     style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
                   ),
                   const SizedBox(height: 6),
-                  Row(
-                    children: [
-                      Row(
-                        children: [
-                          Radio<int>(
-                            value: 0,
-                            groupValue: _gender,
-                            activeColor: const Color(0xFF062056),
-                            onChanged: (val) =>
-                                setState(() => _gender = val ?? 0),
-                          ),
-                          const Text(
-                            'Laki-laki',
-                            style: TextStyle(fontSize: 12.5),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(width: 18),
-                      Row(
-                        children: [
-                          Radio<int>(
-                            value: 1,
-                            groupValue: _gender,
-                            activeColor: const Color(0xFF062056),
-                            onChanged: (val) =>
-                                setState(() => _gender = val ?? 1),
-                          ),
-                          const Text(
-                            'Perempuan',
-                            style: TextStyle(fontSize: 12.5),
-                          ),
-                        ],
-                      ),
-                    ],
+                  RadioGroup<int>(
+                    groupValue: _gender,
+                    onChanged: (val) => setState(() => _gender = val ?? 0),
+                    child: const Row(
+                      children: [
+                        Row(
+                          children: [
+                            Radio<int>(
+                              value: 0,
+                              activeColor: Color(0xFF062056),
+                            ),
+                            Text(
+                              'Laki-laki',
+                              style: TextStyle(fontSize: 12.5),
+                            ),
+                          ],
+                        ),
+                        SizedBox(width: 18),
+                        Row(
+                          children: [
+                            Radio<int>(
+                              value: 1,
+                              activeColor: Color(0xFF062056),
+                            ),
+                            Text(
+                              'Perempuan',
+                              style: TextStyle(fontSize: 12.5),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
                   ),
                 ],
               ),

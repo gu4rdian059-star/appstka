@@ -315,12 +315,14 @@ class _PaymentMethodScreenState extends State<PaymentMethodScreen> {
                 ),
                 trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 14),
                 onTap: () async {
+                  final navigator = Navigator.of(ctx);
+                  final messenger = ScaffoldMessenger.of(context);
                   final newBal = _userBalance + nominal;
                   await SessionService.setUserBalance(newBal);
                   if (!mounted) return;
                   setState(() => _userBalance = newBal);
-                  Navigator.of(ctx).pop();
-                  ScaffoldMessenger.of(context).showSnackBar(
+                  if (ctx.mounted) navigator.pop();
+                  messenger.showSnackBar(
                     SnackBar(
                       content: Text(
                         'Top Up ${_formatCurrency(nominal)} berhasil! Saldo TKAPay bertambah.',

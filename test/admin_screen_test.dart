@@ -3,7 +3,6 @@
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter/material.dart';
-import 'package:appstka/main.dart'; // Assuming MyApp is defined here.
 import 'package:appstka/admin/admin_dashboard_screen.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -17,7 +16,7 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     await Supabase.initialize(
       url: const String.fromEnvironment('SUPABASE_URL', defaultValue: 'https://lbjpvbwmctzuhkqdidpt.supabase.co'),
-      anonKey: const String.fromEnvironment('SUPABASE_ANON_KEY', defaultValue: ''),
+      publishableKey: const String.fromEnvironment('SUPABASE_ANON_KEY', defaultValue: ''),
     );
   });
 

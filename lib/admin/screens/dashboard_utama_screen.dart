@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
+
 import '../theme/admin_theme.dart';
+import '../widgets/admin_drawer.dart';
 import '../widgets/admin_kpi_card.dart';
 import '../widgets/admin_status_badge.dart';
-import '../widgets/admin_drawer.dart';
 
 /// Master Page: Dashboard Utama (Pusat Kendali Operasi Terpadu).
-/// Standard visual master reference across the entire TKA Operations platform.
+/// Tersinkronisasi real-time dengan tabel Supabase:
+/// `bookings`, `payments`, `train_schedules`, `trains`, `stations`, dan `users`.
 class DashboardUtamaScreen extends StatefulWidget {
   final ValueChanged<AdminMenuKey>? onNavigateMenu;
 
@@ -20,83 +22,158 @@ class DashboardUtamaScreen extends StatefulWidget {
 
 class _DashboardUtamaScreenState extends State<DashboardUtamaScreen> {
   String _selectedStatusFilter = 'Semua';
+  bool _isLoading = true;
+  AdminDashboardSnapshot? _snapshot;
 
-  final List<Map<String, dynamic>> _monitoringTrains = [
-    {
-      'code': 'KA 2',
-      'name': 'Argo Bromo Anggrek',
-      'origin': 'Gambir (GMR)',
-      'destination': 'Surabaya Pasarturi (SBI)',
-      'status': 'Tepat Waktu',
-      'occupancyPct': 0.96,
-      'occupancyText': '96% (392 / 400 Kursi)',
-      'location': 'Petak Cirebon — Brebes',
-      'eta': '19:15 WIB',
-      'isDeparted': true,
-    },
-    {
-      'code': 'KA 67',
-      'name': 'Taksaka Pagi',
-      'origin': 'Gambir (GMR)',
-      'destination': 'Yogyakarta (YK)',
-      'status': 'Boarding',
-      'occupancyPct': 1.0,
-      'occupancyText': '100% (Penuh / 380 Kursi)',
-      'location': 'Verifikasi Gate 3 Gambir',
-      'eta': 'Berangkat: 20:00 WIB',
-      'isDeparted': false,
-    },
-    {
-      'code': 'KA 205A',
-      'name': 'Mutiara Timur',
-      'origin': 'Surabaya Gubeng (SGU)',
-      'destination': 'Ketapang (KTG)',
-      'status': 'Persiapan',
-      'occupancyPct': 0.74,
-      'occupancyText': '74% (296 / 400 Kursi)',
-      'location': 'Pemeriksaan Teknis Depo SGU',
-      'eta': 'Jadwal: 15:30 WIB',
-      'isDeparted': false,
-    },
-    {
-      'code': 'KA 38',
-      'name': 'Argo Parahyangan',
-      'origin': 'Gambir (GMR)',
-      'destination': 'Bandung (BD)',
-      'status': 'Dalam Perjalanan',
-      'occupancyPct': 0.91,
-      'occupancyText': '91% (364 / 400 Kursi)',
-      'location': 'Posisi: Melintas Sasaksaat',
-      'eta': 'ETA: 18:48 WIB',
-      'isDeparted': true,
-    },
-  ];
+  @override
+  void initState() {
+    super.initState();
+    _loadData();
+  }
+
+  Future<void> _loadData() async {
+    if (!mounted) return;
+    setState(() => _isLoading = true);
+    final snap = await AdminService.getDashboardSnapshot();
+    if (!mounted) return;
+    setState(() {
+      _snapshot = snap;
+      _isLoading = false;
+    });
+  }
+
+  void _openBoardingValidationDialog() {
+    final pnrCtrl = TextEditingController();
+    bool isSubmitting = false;
+    String? errorMsg;
+
+    showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(18),
+          ),
+          title: const Text(
+            'Validasi Boarding Pass (Gate)',
+            style: AdminTheme.headingL,
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Masukkan Kode Booking (PNR) dari tiket user untuk memverifikasi tiket dan menandai perjalanan selesai di tabel bookings.',
+                style: TextStyle(
+                  fontSize: 11.5,
+                  color: AdminTheme.textSecondary,
+                  height: 1.4,
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: pnrCtrl,
+                textCapitalization: TextCapitalization.characters,
+                decoration: AdminTheme.makeInputDecoration(
+                  hintText: 'Contoh: TKA-9921XB',
+                ),
+              ),
+              if (errorMsg != null) ...[
+                const SizedBox(height: 8),
+                Text(
+                  errorMsg!,
+                  style: const TextStyle(
+                    fontSize: 11,
+                    color: AdminTheme.error,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: isSubmitting ? null : () => Navigator.pop(ctx),
+              child: const Text('Batal'),
+            ),
+            ElevatedButton(
+              onPressed: isSubmitting
+                  ? null
+                  : () async {
+                      final code = pnrCtrl.text.trim();
+                      if (code.isEmpty) {
+                        setDialogState(
+                          () => errorMsg = 'Kode booking wajib diisi!',
+                        );
+                        return;
+                      }
+                      setDialogState(() {
+                        isSubmitting = true;
+                        errorMsg = null;
+                      });
+                      final res =
+                          await AdminService.verifyAndCompleteBoarding(code);
+                      if (!ctx.mounted) return;
+                      if (res.success) {
+                        Navigator.pop(ctx);
+                        await _loadData();
+                        if (!mounted) return;
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(res.message),
+                            backgroundColor: AdminTheme.success,
+                            behavior: SnackBarBehavior.floating,
+                          ),
+                        );
+                      } else {
+                        setDialogState(() {
+                          isSubmitting = false;
+                          errorMsg = res.message;
+                        });
+                      }
+                    },
+              style: AdminTheme.primaryButton,
+              child: isSubmitting
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
+                  : const Text('Validasi & Selesaikan'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
+    final metrics = _snapshot?.metrics;
+    final schedules = _snapshot?.schedules ?? const <TrainScheduleItem>[];
+
     final filteredTrains = _selectedStatusFilter == 'Semua'
-        ? _monitoringTrains
-        : _monitoringTrains.where((t) {
-            final s = (t['status'] as String).toLowerCase();
-            return s.contains(_selectedStatusFilter.toLowerCase());
+        ? schedules
+        : schedules.where((t) {
+            return t.status.toLowerCase().contains(
+              _selectedStatusFilter.toLowerCase(),
+            );
           }).toList();
 
     return RefreshIndicator(
-      onRefresh: () async {
-        await Future.delayed(const Duration(milliseconds: 600));
-        if (mounted) setState(() {});
-      },
+      onRefresh: _loadData,
       color: AdminTheme.orange,
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(16, 14, 16, 32),
         children: [
-          // 1. HERO CARD: Pusat Kendali Operasi Terpadu (Deep Navy)
-          _buildHeroCard(),
+          _buildHeroCard(metrics),
 
           const SizedBox(height: 16),
 
-          // 2. INDIKATOR KINERJA UTAMA (KPI GRID 2x2)
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
@@ -115,21 +192,26 @@ class _DashboardUtamaScreenState extends State<DashboardUtamaScreen> {
               ),
               const SizedBox(width: 8),
               Text(
-                'Pembaruan otomatis',
+                _isLoading
+                    ? 'Memuat Supabase...'
+                    : (metrics?.isConnected == true
+                        ? 'Sinkron Supabase'
+                        : 'Mode Offline'),
                 style: TextStyle(
                   fontSize: 10,
-                  fontWeight: FontWeight.w500,
-                  color: AdminTheme.textMuted.withValues(alpha: 0.8),
+                  fontWeight: FontWeight.w700,
+                  color: metrics?.isConnected == true
+                      ? AdminTheme.success
+                      : AdminTheme.textMuted,
                 ),
               ),
             ],
           ),
           const SizedBox(height: 10),
-          _buildKpiGrid(),
+          _buildKpiGrid(metrics),
 
           const SizedBox(height: 20),
 
-          // 3. AKSI CEPAT DISPATCHER OCC
           const Text(
             'AKSI CEPAT DISPATCHER OCC',
             style: TextStyle(
@@ -144,7 +226,6 @@ class _DashboardUtamaScreenState extends State<DashboardUtamaScreen> {
 
           const SizedBox(height: 20),
 
-          // 4. MONITORING PERJALANAN HARI INI
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
@@ -155,14 +236,14 @@ class _DashboardUtamaScreenState extends State<DashboardUtamaScreen> {
                       width: 7,
                       height: 7,
                       decoration: const BoxDecoration(
-                        color: Color(0xFF10B981),
+                        color: AdminTheme.success,
                         shape: BoxShape.circle,
                       ),
                     ),
                     const SizedBox(width: 6),
                     const Flexible(
                       child: Text(
-                        'MONITORING PERJALANAN HARI INI',
+                        'MONITORING JADWAL PERJALANAN (DB)',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
@@ -181,9 +262,9 @@ class _DashboardUtamaScreenState extends State<DashboardUtamaScreen> {
                 onTap: () {
                   widget.onNavigateMenu?.call(AdminMenuKey.jadwalPerjalanan);
                 },
-                child: const Text(
-                  'Lihat Semua (36)',
-                  style: TextStyle(
+                child: Text(
+                  'Lihat Semua (${schedules.length})',
+                  style: const TextStyle(
                     fontSize: 11,
                     fontWeight: FontWeight.w700,
                     color: AdminTheme.deepNavy,
@@ -194,23 +275,45 @@ class _DashboardUtamaScreenState extends State<DashboardUtamaScreen> {
           ),
           const SizedBox(height: 10),
 
-          // Filter pills
           _buildStatusFilterBar(),
 
           const SizedBox(height: 10),
 
-          // Train monitoring cards list
-          ...filteredTrains.map((train) => _buildTrainCard(train)),
+          if (_isLoading && schedules.isEmpty)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 28),
+              child: Center(
+                child: CircularProgressIndicator(color: AdminTheme.deepNavy),
+              ),
+            )
+          else if (filteredTrains.isEmpty)
+            Container(
+              padding: const EdgeInsets.all(20),
+              decoration: AdminTheme.elevatedCardDecoration,
+              child: const Center(
+                child: Text(
+                  'Belum ada jadwal perjalanan pada filter ini.',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: AdminTheme.textSecondary,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            )
+          else
+            ...filteredTrains.take(6).map((train) => _buildTrainCard(train)),
         ],
       ),
     );
   }
 
-  // ============================================================================
-  // HERO CARD COMPONENT
-  // ============================================================================
+  Widget _buildHeroCard(AdminOverviewMetrics? m) {
+    final isConnected = m?.isConnected ?? false;
+    final syncTime = m?.syncTime ?? DateTime.now();
+    final timeStr =
+        '${syncTime.hour.toString().padLeft(2, '0')}:${syncTime.minute.toString().padLeft(2, '0')} WIB';
 
-  Widget _buildHeroCard() {
     return Container(
       decoration: BoxDecoration(
         gradient: const LinearGradient(
@@ -235,7 +338,6 @@ class _DashboardUtamaScreenState extends State<DashboardUtamaScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Live Telemetry row
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
@@ -246,18 +348,20 @@ class _DashboardUtamaScreenState extends State<DashboardUtamaScreen> {
                     Container(
                       width: 7,
                       height: 7,
-                      decoration: const BoxDecoration(
-                        color: Color(0xFF10B981),
+                      decoration: BoxDecoration(
+                        color: isConnected ? AdminTheme.success : AdminTheme.warning,
                         shape: BoxShape.circle,
                       ),
                     ),
                     const SizedBox(width: 6),
-                    const Flexible(
+                    Flexible(
                       child: Text(
-                        'LIVE TELEMETRI TERPUSAT',
+                        isConnected
+                            ? 'SUPABASE CLOUD TERHUBUNG'
+                            : 'MENUNGGU KONEKSI DATABASE',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
+                        style: const TextStyle(
                           fontSize: 9.5,
                           fontWeight: FontWeight.w900,
                           color: Color(0xFF38BDF8),
@@ -269,43 +373,25 @@ class _DashboardUtamaScreenState extends State<DashboardUtamaScreen> {
                 ),
               ),
               const SizedBox(width: 6),
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Text(
-                    '14:42:08 WIB',
-                    style: TextStyle(
-                      fontSize: 10,
-                      fontWeight: FontWeight.w700,
-                      color: Colors.white70,
-                    ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: Text(
+                  'Sync $timeStr',
+                  style: const TextStyle(
+                    fontSize: 9,
+                    fontWeight: FontWeight.w700,
+                    color: Colors.white,
                   ),
-                  const SizedBox(width: 6),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 6,
-                      vertical: 2,
-                    ),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                    child: const Text(
-                      'Shift Siang (02)',
-                      style: TextStyle(
-                        fontSize: 9,
-                        fontWeight: FontWeight.w700,
-                        color: Colors.white,
-                      ),
-                    ),
-                  ),
-                ],
+                ),
               ),
             ],
           ),
           const SizedBox(height: 12),
 
-          // Main Header Text
           const Text(
             'Pusat Kendali Operasi Terpadu',
             style: TextStyle(
@@ -316,9 +402,9 @@ class _DashboardUtamaScreenState extends State<DashboardUtamaScreen> {
             ),
           ),
           const SizedBox(height: 4),
-          const Text(
-            'Seluruh koridor Jawa aktif beroperasi normal tanpa kendala sinyal.',
-            style: TextStyle(
+          Text(
+            'Seluruh data armada, stasiun, jadwal, pemesanan, pembayaran & akun tersinkronisasi langsung dengan database User.',
+            style: const TextStyle(
               fontSize: 11.5,
               fontWeight: FontWeight.w400,
               color: Color(0xFFCBD5E1),
@@ -328,29 +414,28 @@ class _DashboardUtamaScreenState extends State<DashboardUtamaScreen> {
 
           const SizedBox(height: 14),
 
-          // Telemetry 3 Box Row
           Row(
             children: [
               Expanded(
                 child: _buildTelemetryBox(
-                  title: 'Kecepatan Rata2',
-                  value: '112 km/jam',
-                  indicatorColor: const Color(0xFF10B981),
+                  title: 'Stasiun Aktif',
+                  value: '${m?.totalStations ?? 0} Stasiun',
+                  indicatorColor: AdminTheme.success,
                 ),
               ),
               const SizedBox(width: 8),
               Expanded(
                 child: _buildTelemetryBox(
-                  title: 'Jalur Aktif',
-                  value: '98.2% 184 KA',
+                  title: 'Jadwal Aktif',
+                  value: '${m?.totalSchedules ?? 0} Jadwal',
                   indicatorColor: const Color(0xFF38BDF8),
                 ),
               ),
               const SizedBox(width: 8),
               Expanded(
                 child: _buildTelemetryBox(
-                  title: 'Sinyal & ATS',
-                  value: '100% Stabil',
+                  title: 'Total Akun User',
+                  value: '${m?.registeredUsers ?? 0} Akun',
                   indicatorColor: AdminTheme.orange,
                 ),
               ),
@@ -419,21 +504,24 @@ class _DashboardUtamaScreenState extends State<DashboardUtamaScreen> {
     );
   }
 
-  // ============================================================================
-  // KPI GRID (2x2)
-  // ============================================================================
+  Widget _buildKpiGrid(AdminOverviewMetrics? m) {
+    final totalBookings = m?.totalBookings ?? 0;
+    final activeTickets = m?.activeTickets ?? 0;
+    final occupancy = m?.occupancyRate ?? 0;
+    final revenue = m?.totalRevenue ?? 0;
+    final activeTrains = m?.activeTrains ?? 0;
+    final totalTrains = m?.totalTrains ?? 0;
 
-  Widget _buildKpiGrid() {
     return Column(
       children: [
         Row(
           children: [
             Expanded(
               child: AdminKpiCard(
-                title: 'Pemesanan Hari Ini',
-                value: '1.482',
-                trendText: '+12.4%',
-                subtitle: 'vs kemarin',
+                title: 'Total Pemesanan',
+                value: '$totalBookings',
+                trendText: '$activeTickets Aktif',
+                subtitle: 'tabel bookings',
                 isTrendPositive: true,
                 icon: Icons.confirmation_number_outlined,
                 onTap: () {
@@ -445,9 +533,9 @@ class _DashboardUtamaScreenState extends State<DashboardUtamaScreen> {
             Expanded(
               child: AdminKpiCard(
                 title: 'Okupansi Kursi',
-                value: '94.2%',
-                trendText: 'Peak Season',
-                subtitle: 'Kapasitas',
+                value: '$occupancy%',
+                trendText: '${m?.totalSchedules ?? 0} Jadwal',
+                subtitle: 'train_schedules',
                 isTrendPositive: true,
                 icon: Icons.airline_seat_recline_extra_outlined,
                 iconColor: AdminTheme.orange,
@@ -463,10 +551,10 @@ class _DashboardUtamaScreenState extends State<DashboardUtamaScreen> {
           children: [
             Expanded(
               child: AdminKpiCard(
-                title: 'Pendapatan / GMV',
-                value: 'Rp 412,85 Jt',
-                trendText: '98.6%',
-                subtitle: 'settlement',
+                title: 'Total Pembayaran',
+                value: AdminTheme.formatCompactRupiah(revenue),
+                trendText: '${m?.paidTransactions ?? 0} Lunas',
+                subtitle: 'tabel payments',
                 isTrendPositive: true,
                 icon: Icons.account_balance_wallet_outlined,
                 onTap: () {
@@ -477,10 +565,12 @@ class _DashboardUtamaScreenState extends State<DashboardUtamaScreen> {
             const SizedBox(width: 12),
             Expanded(
               child: AdminKpiCard(
-                title: 'Armada Siap Operasi',
-                value: '36 / 38 unit',
-                trendText: '94.7%',
-                subtitle: 'Kesiapan',
+                title: 'Armada Kereta Aktif',
+                value: '$activeTrains / $totalTrains unit',
+                trendText: totalTrains > 0
+                    ? '${((activeTrains / totalTrains) * 100).round()}%'
+                    : '0%',
+                subtitle: 'tabel trains',
                 isTrendPositive: true,
                 icon: Icons.train_outlined,
                 onTap: () {
@@ -494,18 +584,14 @@ class _DashboardUtamaScreenState extends State<DashboardUtamaScreen> {
     );
   }
 
-  // ============================================================================
-  // QUICK ACTIONS
-  // ============================================================================
-
   Widget _buildQuickActions() {
     return Row(
       children: [
         Expanded(
           child: _buildQuickActionItem(
             icon: Icons.calendar_today_rounded,
-            title: 'Buat Jadwal\nCepat',
-            subtitle: 'Penjadwalan',
+            title: 'Buat Jadwal\nBaru',
+            subtitle: 'train_schedules',
             onTap: () {
               widget.onNavigateMenu?.call(AdminMenuKey.jadwalPerjalanan);
             },
@@ -517,32 +603,16 @@ class _DashboardUtamaScreenState extends State<DashboardUtamaScreen> {
             icon: Icons.qr_code_scanner_rounded,
             title: 'Validasi\nBoarding',
             subtitle: 'Gate check-in',
-            onTap: () {
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text('Membuka scanner validasi boarding pass'),
-                  behavior: SnackBarBehavior.floating,
-                  backgroundColor: AdminTheme.deepNavy,
-                ),
-              );
-            },
+            onTap: _openBoardingValidationDialog,
           ),
         ),
         const SizedBox(width: 10),
         Expanded(
           child: _buildQuickActionItem(
-            icon: Icons.sensors_rounded,
-            title: 'Cek Anomali\nRel',
-            subtitle: 'Sensor getaran',
-            onTap: () {
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text('Sensor telemetri rel: Normal (0 anomali)'),
-                  behavior: SnackBarBehavior.floating,
-                  backgroundColor: Color(0xFF10B981),
-                ),
-              );
-            },
+            icon: Icons.sync_rounded,
+            title: 'Refresh\nDatabase',
+            subtitle: 'Sync Supabase',
+            onTap: _loadData,
           ),
         ),
       ],
@@ -610,12 +680,14 @@ class _DashboardUtamaScreenState extends State<DashboardUtamaScreen> {
     );
   }
 
-  // ============================================================================
-  // STATUS FILTER BAR & TRAIN CARDS
-  // ============================================================================
-
   Widget _buildStatusFilterBar() {
-    final filters = ['Semua', 'Tepat Waktu', 'Boarding', 'Persiapan'];
+    final filters = [
+      'Semua',
+      'Tepat Waktu',
+      'Boarding',
+      'Terlambat',
+      'Persiapan',
+    ];
 
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
@@ -625,17 +697,10 @@ class _DashboardUtamaScreenState extends State<DashboardUtamaScreen> {
           return Padding(
             padding: const EdgeInsets.only(right: 8),
             child: InkWell(
-              onTap: () {
-                setState(() {
-                  _selectedStatusFilter = f;
-                });
-              },
+              onTap: () => setState(() => _selectedStatusFilter = f),
               borderRadius: BorderRadius.circular(8),
               child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 6,
-                ),
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                 decoration: BoxDecoration(
                   color: isSelected ? AdminTheme.deepNavy : Colors.white,
                   borderRadius: BorderRadius.circular(8),
@@ -659,16 +724,10 @@ class _DashboardUtamaScreenState extends State<DashboardUtamaScreen> {
     );
   }
 
-  Widget _buildTrainCard(Map<String, dynamic> train) {
-    final String code = train['code'];
-    final String name = train['name'];
-    final String origin = train['origin'];
-    final String dest = train['destination'];
-    final String status = train['status'];
-    final double occupancyPct = train['occupancyPct'];
-    final String occupancyText = train['occupancyText'];
-    final String location = train['location'];
-    final String eta = train['eta'];
+  Widget _buildTrainCard(TrainScheduleItem train) {
+    final cap = train.capacity > 0 ? train.capacity : 500;
+    final used = (cap - train.availableSeats).clamp(0, cap);
+    final pct = (used / cap).clamp(0.0, 1.0);
 
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
@@ -677,7 +736,6 @@ class _DashboardUtamaScreenState extends State<DashboardUtamaScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Header: Train Code + Route + Status Badge
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -688,7 +746,7 @@ class _DashboardUtamaScreenState extends State<DashboardUtamaScreen> {
                   borderRadius: BorderRadius.circular(6),
                 ),
                 child: Text(
-                  code,
+                  train.trainNumber,
                   style: const TextStyle(
                     fontSize: 10,
                     fontWeight: FontWeight.w900,
@@ -702,7 +760,7 @@ class _DashboardUtamaScreenState extends State<DashboardUtamaScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      name,
+                      train.trainName,
                       style: const TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w800,
@@ -711,7 +769,7 @@ class _DashboardUtamaScreenState extends State<DashboardUtamaScreen> {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      '$origin → $dest',
+                      '${train.origin} → ${train.destination}',
                       style: const TextStyle(
                         fontSize: 10.5,
                         color: AdminTheme.textSecondary,
@@ -721,18 +779,15 @@ class _DashboardUtamaScreenState extends State<DashboardUtamaScreen> {
                   ],
                 ),
               ),
-              AdminStatusBadge(status: status),
+              AdminStatusBadge(status: train.status),
             ],
           ),
-
           const SizedBox(height: 10),
-
-          // Occupancy bar
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               const Text(
-                'Okupansi Penumpang',
+                'Ketersediaan Kursi',
                 style: TextStyle(
                   fontSize: 10,
                   fontWeight: FontWeight.w600,
@@ -740,7 +795,7 @@ class _DashboardUtamaScreenState extends State<DashboardUtamaScreen> {
                 ),
               ),
               Text(
-                occupancyText,
+                'Tersisa ${train.availableSeats} / $cap Kursi',
                 style: const TextStyle(
                   fontSize: 10.5,
                   fontWeight: FontWeight.w800,
@@ -753,20 +808,15 @@ class _DashboardUtamaScreenState extends State<DashboardUtamaScreen> {
           ClipRRect(
             borderRadius: BorderRadius.circular(4),
             child: LinearProgressIndicator(
-              value: occupancyPct,
+              value: pct,
               minHeight: 5,
               backgroundColor: AdminTheme.border,
               valueColor: AlwaysStoppedAnimation<Color>(
-                occupancyPct >= 1.0
-                    ? AdminTheme.orange
-                    : const Color(0xFF10B981),
+                pct >= 0.9 ? AdminTheme.orange : AdminTheme.success,
               ),
             ),
           ),
-
           const SizedBox(height: 10),
-
-          // Footer: Realtime Location & ETA
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
             decoration: BoxDecoration(
@@ -776,36 +826,20 @@ class _DashboardUtamaScreenState extends State<DashboardUtamaScreen> {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Expanded(
-                  child: Row(
-                    children: [
-                      const Icon(
-                        Icons.my_location_rounded,
-                        size: 13,
-                        color: AdminTheme.deepNavy,
-                      ),
-                      const SizedBox(width: 6),
-                      Flexible(
-                        child: Text(
-                          location,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 10,
-                            fontWeight: FontWeight.w600,
-                            color: AdminTheme.textPrimary,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
                 Text(
-                  eta,
+                  'Berangkat: ${train.departureTime}',
                   style: const TextStyle(
                     fontSize: 10,
                     fontWeight: FontWeight.w700,
-                    color: AdminTheme.textSecondary,
+                    color: AdminTheme.textPrimary,
+                  ),
+                ),
+                Text(
+                  'Tarif: ${AdminTheme.formatRupiah(train.baseFare.toDouble())}',
+                  style: const TextStyle(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w800,
+                    color: AdminTheme.deepNavy,
                   ),
                 ),
               ],

@@ -7,6 +7,7 @@ import '../../config/app_env.dart';
 import '../../models/tracking_models.dart';
 import '../../services/indonesia_time_service.dart';
 import '../../services/train_tracking_service.dart';
+import '../../widgets/station_weather_card.dart';
 import 'train_detail_screen.dart';
 import 'widgets/tracking_status_badge.dart';
 
@@ -375,6 +376,17 @@ class _StationDetailScreenState extends State<StationDetailScreen>
                             ),
                           ],
                         ),
+                      ),
+
+                      const SizedBox(height: 14),
+
+                      // Prakiraan Cuaca Stasiun (Open-Meteo GET API)
+                      StationWeatherCard(
+                        stationCode: station.code,
+                        stationName: station.name,
+                        city: station.city,
+                        latitude: station.latitude,
+                        longitude: station.longitude,
                       ),
 
                       const SizedBox(height: 14),

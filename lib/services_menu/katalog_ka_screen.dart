@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../services/admin_service.dart';
 import '../services/supabase_storage_service.dart';
 import '../services/user_db_service.dart';
 
@@ -11,11 +12,24 @@ class KatalogKaScreen extends StatefulWidget {
 }
 
 class _KatalogKaScreenState extends State<KatalogKaScreen> {
+  List<AdminTrainItem> _dbTrains = [];
+  bool _loadingDbTrains = true;
+
   @override
   void initState() {
     super.initState();
-    // Sinkronkan data armada melalui GET PostgREST /rest/v1/train_schedules (HTTP 200 OK)
+    // Sinkronkan data armada melalui GET PostgREST /rest/v1/train_schedules & trains
     UserDatabaseService.getAllTrainSchedules(refreshRemote: true);
+    _loadDbTrains();
+  }
+
+  Future<void> _loadDbTrains() async {
+    final list = await AdminService.getTrains();
+    if (!mounted) return;
+    setState(() {
+      _dbTrains = list.where((t) => t.isActive).toList();
+      _loadingDbTrains = false;
+    });
   }
 
   @override
@@ -113,6 +127,116 @@ class _KatalogKaScreenState extends State<KatalogKaScreen> {
           for (final t in trains) ...[
             _buildTrainCard(context, t),
             const SizedBox(height: 16),
+          ],
+
+          // Daftar Armada Terdaftar dari Database Supabase (`trains`)
+          if (_loadingDbTrains)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 16),
+              child: Center(
+                child: CircularProgressIndicator(color: Color(0xFF062056)),
+              ),
+            )
+          else if (_dbTrains.isNotEmpty) ...[
+            const Text(
+              'Daftar Armada Aktif (Database)',
+              style: TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.bold,
+                color: Color(0xFF062056),
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              '${_dbTrains.length} rangkaian kereta aktif tersinkronisasi dari pusat operasi',
+              style: TextStyle(fontSize: 11.5, color: Colors.grey.shade600),
+            ),
+            const SizedBox(height: 12),
+            for (final tr in _dbTrains) ...[
+              Container(
+                margin: const EdgeInsets.only(bottom: 10),
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: const Color(0xFFE2E8F0)),
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF062056).withValues(alpha: 0.08),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: const Icon(
+                        Icons.train_rounded,
+                        color: Color(0xFF062056),
+                        size: 20,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 6,
+                                  vertical: 2,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFF062056),
+                                  borderRadius: BorderRadius.circular(4),
+                                ),
+                                child: Text(
+                                  tr.trainCode,
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 9.5,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                              Text(
+                                tr.trainType,
+                                style: const TextStyle(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w700,
+                                  color: Color(0xFFF26716),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            tr.trainName,
+                            style: const TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.bold,
+                              color: Color(0xFF0F172A),
+                            ),
+                          ),
+                          if (tr.description.isNotEmpty) ...[
+                            const SizedBox(height: 2),
+                            Text(
+                              tr.description,
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                color: Colors.grey.shade600,
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ],
         ],
       ),

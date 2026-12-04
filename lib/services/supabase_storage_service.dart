@@ -1,5 +1,3 @@
-import 'dart:convert';
-import 'dart:typed_data';
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -406,7 +404,6 @@ class SupabaseStorageService {
     final canvas = Canvas(recorder, const Rect.fromLTWH(0, 0, size, size));
 
     // Background Lingkaran dengan Gradient
-    final rect = const Rect.fromLTWH(0, 0, size, size);
     final bgPaint = Paint()
       ..shader = ui.Gradient.linear(
         const Offset(0, 0),

@@ -25,7 +25,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
   String _email = '';
   String _phone = '';
   int _points = 0;
-  String _tier = 'Member Baru';
   int _completedTrips = 0;
   String? _avatarUrl;
 
@@ -42,7 +41,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
       SessionService.getUserEmail(),
       SessionService.getUserPhone(),
       SessionService.getUserPoints(),
-      SessionService.getUserTier(),
       SessionService.getUserAvatar(),
       UserDatabaseService.getBookings(statusFilter: 'Selesai'),
     ]);
@@ -51,9 +49,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final savedEmail = results[1] as String?;
     final savedPhone = results[2] as String;
     final points = results[3] as int;
-    final tier = results[4] as String;
-    final avatar = results[5] as String?;
-    final completed = results[6] as List<BookingModel>;
+    final avatar = results[4] as String?;
+    final completed = results[5] as List<BookingModel>;
 
     if (mounted) {
       setState(() {
@@ -67,7 +64,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
           _phone = savedPhone;
         }
         _points = points;
-        _tier = tier;
         _avatarUrl = avatar;
         _completedTrips = completed.length;
       });
@@ -173,8 +169,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
       ),
     );
 
-    if (confirm == true && mounted) {
+    if (confirm == true) {
       await SessionService.clearSession();
+      if (!mounted) return;
       Navigator.of(context).pushAndRemoveUntil(
         MaterialPageRoute(
           builder: (_) => const LoginScreen(alreadyAnimated: true),

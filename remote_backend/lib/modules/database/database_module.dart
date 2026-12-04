@@ -128,6 +128,11 @@ class DatabaseModule {
       );
     }
 
+    // 7. Invalidasi cache publik otomatis jika Admin melakukan POST / PATCH / DELETE
+    if (ctx.method != 'GET' && upstreamRes.statusCode < 300) {
+      cacheService.invalidatePrefix('GET:${ctx.path}');
+    }
+
     await ApiResponse.sendBytes(
       ctx.response,
       statusCode: upstreamRes.statusCode,

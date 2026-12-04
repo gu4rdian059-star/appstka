@@ -20,6 +20,7 @@ import 'modules/maps/maps_module.dart';
 import 'modules/password_reset/password_reset_module.dart';
 import 'modules/storage/storage_module.dart';
 import 'modules/turnstile/turnstile_module.dart';
+import 'modules/weather/weather_module.dart';
 import 'services/brevo_service.dart';
 import 'services/cache_service.dart';
 import 'services/supabase_service.dart';
@@ -45,6 +46,7 @@ export 'modules/maps/maps_module.dart';
 export 'modules/password_reset/password_reset_module.dart';
 export 'modules/storage/storage_module.dart';
 export 'modules/turnstile/turnstile_module.dart';
+export 'modules/weather/weather_module.dart';
 export 'services/brevo_service.dart';
 export 'services/cache_service.dart';
 export 'services/supabase_service.dart';
@@ -62,6 +64,7 @@ class TkaRemoteBackendServer {
   final RateLimitMiddleware rateLimitMiddleware;
   final RequestValidationMiddleware requestValidationMiddleware;
   final PasswordResetModule passwordResetModule;
+  final http.Client? _httpClient;
 
   late final BackendRouter _router;
   late final MiddlewarePipeline _pipeline;
@@ -80,6 +83,7 @@ class TkaRemoteBackendServer {
     void Function(String email, String otp)? onOtpGeneratedForTest,
   }) : logger = logger ?? const SafeLogger(),
        cacheService = cacheService ?? PublicCacheService(),
+       _httpClient = httpClient,
        rateLimitMiddleware = rateLimitMiddleware ?? RateLimitMiddleware(),
        requestValidationMiddleware =
            requestValidationMiddleware ?? const RequestValidationMiddleware(),
@@ -175,6 +179,13 @@ class TkaRemoteBackendServer {
       config: config,
       supabaseService: supabaseService,
       logger: logger,
+    ).registerRoutes(_router);
+
+    // 9. Open-Meteo Station Weather Module (/api/weather)
+    WeatherModule(
+      cacheService: cacheService,
+      logger: logger,
+      httpClient: _httpClient,
     ).registerRoutes(_router);
   }
 

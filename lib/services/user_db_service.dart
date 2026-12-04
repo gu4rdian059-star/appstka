@@ -59,6 +59,7 @@ class TrainScheduleModel {
   final int baseFare;
   final List<String> availableClasses;
   final int availableSeats;
+  final String status;
 
   const TrainScheduleModel({
     required this.id,
@@ -76,6 +77,7 @@ class TrainScheduleModel {
     required this.baseFare,
     required this.availableClasses,
     required this.availableSeats,
+    this.status = 'Tepat Waktu',
   });
 
   Map<String, dynamic> toMap() {
@@ -95,14 +97,19 @@ class TrainScheduleModel {
       'base_fare': baseFare,
       'available_classes': availableClasses,
       'available_seats': availableSeats,
+      'status': status,
     };
   }
 
   factory TrainScheduleModel.fromMap(Map<String, dynamic> map) {
+    final parsedBaseFare =
+        int.tryParse(map['base_fare']?.toString() ?? '') ??
+        num.tryParse(map['fare']?.toString() ?? '')?.round() ??
+        250000;
     return TrainScheduleModel(
       id: (map['id'] ?? '').toString(),
       trainNumber: (map['train_number'] ?? '').toString(),
-      name: (map['name'] ?? '').toString(),
+      name: (map['name'] ?? map['train_name'] ?? '').toString(),
       originCode: (map['origin_code'] ?? '').toString(),
       originName: (map['origin_name'] ?? '').toString(),
       originCity: (map['origin_city'] ?? '').toString(),
@@ -112,8 +119,7 @@ class TrainScheduleModel {
       departureTime: (map['departure_time'] ?? '').toString(),
       arrivalTime: (map['arrival_time'] ?? '').toString(),
       duration: (map['duration'] ?? '8j 00m').toString(),
-      baseFare:
-          int.tryParse(map['base_fare']?.toString() ?? '250000') ?? 250000,
+      baseFare: parsedBaseFare,
       availableClasses:
           (map['available_classes'] as List<dynamic>?)
               ?.map((e) => e.toString())
@@ -121,6 +127,7 @@ class TrainScheduleModel {
           ['Eksekutif', 'Ekonomi'],
       availableSeats:
           int.tryParse(map['available_seats']?.toString() ?? '50') ?? 50,
+      status: (map['status'] ?? 'Tepat Waktu').toString(),
     );
   }
 }
@@ -465,6 +472,16 @@ class UserDatabaseService {
   /// Paksa sinkronisasi ulang bookings pada pemanggilan berikutnya (otomatis dipanggil saat transaksi baru/bayar/batal)
   static void invalidateBookingsCache() {
     _bookingsFetchedAt = null;
+  }
+
+  /// Paksa sinkronisasi ulang stasiun (dipanggil saat Admin melakukan CRUD stasiun)
+  static void invalidateStationsCache() {
+    _stationsFetchedAt = null;
+  }
+
+  /// Paksa sinkronisasi ulang jadwal kereta (dipanggil saat Admin melakukan CRUD jadwal/tarif)
+  static void invalidateSchedulesCache() {
+    _schedulesFetchedAt = null;
   }
 
   static Future<String> _getBookingsKey() async {
@@ -1505,14 +1522,15 @@ class UserDatabaseService {
             .from('stations')
             .select('code, name, city, region')
             .order('name', ascending: true);
-        for (final m in rows) {
-          final model = StationModel.fromMap(Map<String, dynamic>.from(m));
-          if (model.code.isEmpty) continue;
-          final idx = _stations.indexWhere((s) => s.code == model.code);
-          if (idx != -1) {
-            _stations[idx] = model;
-          } else {
-            _stations.add(model);
+        if (rows.isNotEmpty) {
+          final remoteList = rows
+              .map((m) => StationModel.fromMap(Map<String, dynamic>.from(m)))
+              .where((s) => s.code.isNotEmpty)
+              .toList();
+          if (remoteList.isNotEmpty) {
+            _stations
+              ..clear()
+              ..addAll(remoteList);
           }
         }
         _stationsFetchedAt = DateTime.now();
@@ -1697,14 +1715,15 @@ class UserDatabaseService {
             .select('*')
             .limit(100);
 
-        for (final m in sourceRows) {
-          final model = TrainScheduleModel.fromMap(Map<String, dynamic>.from(m));
-          if (model.id.isEmpty) continue;
-          final idx = _trainSchedules.indexWhere((s) => s.id == model.id);
-          if (idx != -1) {
-            _trainSchedules[idx] = model;
-          } else {
-            _trainSchedules.insert(0, model);
+        if (sourceRows.isNotEmpty) {
+          final remoteSchedules = sourceRows
+              .map((m) => TrainScheduleModel.fromMap(Map<String, dynamic>.from(m)))
+              .where((s) => s.id.isNotEmpty)
+              .toList();
+          if (remoteSchedules.isNotEmpty) {
+            _trainSchedules
+              ..clear()
+              ..addAll(remoteSchedules);
           }
         }
         _schedulesFetchedAt = DateTime.now();
@@ -1713,10 +1732,11 @@ class UserDatabaseService {
       }
     }
 
-    // Cari jadwal langsung
+    // Cari jadwal langsung (kecualikan jadwal yang dibatalkan Admin)
     var matches = _trainSchedules.where((t) {
       return t.originCode.toUpperCase() == safeOrigin &&
-          t.destCode.toUpperCase() == safeDest;
+          t.destCode.toUpperCase() == safeDest &&
+          t.status.toLowerCase() != 'dibatalkan';
     }).toList();
 
     // Jika tidak ada jadwal statis persis rute tersebut, generate jadwal dinamis realistis
@@ -1978,14 +1998,15 @@ class UserDatabaseService {
             .select('*')
             .order('created_at', ascending: false)
             .limit(100);
-        for (final m in rows) {
-          final model = TrainScheduleModel.fromMap(Map<String, dynamic>.from(m));
-          if (model.id.isEmpty) continue;
-          final idx = _trainSchedules.indexWhere((s) => s.id == model.id);
-          if (idx != -1) {
-            _trainSchedules[idx] = model;
-          } else {
-            _trainSchedules.insert(0, model);
+        if (rows.isNotEmpty) {
+          final remoteSchedules = rows
+              .map((m) => TrainScheduleModel.fromMap(Map<String, dynamic>.from(m)))
+              .where((s) => s.id.isNotEmpty)
+              .toList();
+          if (remoteSchedules.isNotEmpty) {
+            _trainSchedules
+              ..clear()
+              ..addAll(remoteSchedules);
           }
         }
         _schedulesFetchedAt = DateTime.now();

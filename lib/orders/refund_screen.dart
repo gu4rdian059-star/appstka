@@ -470,21 +470,25 @@ class _RefundScreenState extends State<RefundScreen> {
                     ),
                   ),
                   const SizedBox(height: 8),
-                  ...List.generate(_reasons.length, (i) {
-                    return RadioListTile<int>(
-                      contentPadding: EdgeInsets.zero,
-                      value: i,
-                      groupValue: _selectedReason,
-                      activeColor: const Color(0xFF062056),
-                      title: Text(
-                        _reasons[i],
-                        style: const TextStyle(fontSize: 12.5),
-                      ),
-                      onChanged: (val) {
-                        if (val != null) setState(() => _selectedReason = val);
-                      },
-                    );
-                  }),
+                  RadioGroup<int>(
+                    groupValue: _selectedReason,
+                    onChanged: (val) {
+                      if (val != null) setState(() => _selectedReason = val);
+                    },
+                    child: Column(
+                      children: List.generate(_reasons.length, (i) {
+                        return RadioListTile<int>(
+                          contentPadding: EdgeInsets.zero,
+                          value: i,
+                          activeColor: const Color(0xFF062056),
+                          title: Text(
+                            _reasons[i],
+                            style: const TextStyle(fontSize: 12.5),
+                          ),
+                        );
+                      }),
+                    ),
+                  ),
                 ],
               ),
             ),

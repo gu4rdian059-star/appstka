@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../services/user_db_service.dart';
 import '../intercity/antar_kota_screen.dart';
 import '../transitions/page_transitions.dart';
+import '../widgets/station_weather_card.dart';
 import 'passenger_form_screen.dart';
 
 class TrainSearchResultsScreen extends StatefulWidget {
@@ -1337,6 +1338,17 @@ class _TrainSearchResultsScreenState extends State<TrainSearchResultsScreen> {
 
           // 2. Class Filter Chips (All, Executive, Business, Economy)
           _buildClassFilterChips(),
+
+          // 3. Prakiraan Cuaca Stasiun Asal & Tujuan
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 6),
+            child: RouteWeatherSummaryCard(
+              originCode: orig.code,
+              originName: orig.name,
+              destCode: dst.code,
+              destName: dst.name,
+            ),
+          ),
 
           const Divider(height: 1),
 

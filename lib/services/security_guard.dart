@@ -26,6 +26,31 @@ class SecurityGuard {
     'gender',
     'document_type',
     'birth_date',
+    'is_active',
+    'last_login_at',
+  };
+
+  static const Set<String> trainsColumns = {
+    'id',
+    'train_code',
+    'train_name',
+    'train_type',
+    'description',
+    'image_url',
+    'is_active',
+    'created_at',
+  };
+
+  static const Set<String> adminAuditLogsColumns = {
+    'id',
+    'admin_id',
+    'admin_email',
+    'action',
+    'entity_type',
+    'entity_id',
+    'entity_label',
+    'new_value',
+    'created_at',
   };
 
   static const Set<String> profilesColumns = {

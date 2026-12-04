@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
-import '../theme/admin_theme.dart';
-import '../widgets/admin_search_bar.dart';
-import '../widgets/admin_filter_chips.dart';
-import '../widgets/admin_status_badge.dart';
-import '../widgets/admin_empty_state.dart';
 
-/// Screen 5: Jadwal Perjalanan (Jadwal Dinas Operasi KA)
+import '../theme/admin_theme.dart';
+import '../widgets/admin_empty_state.dart';
+import '../widgets/admin_filter_chips.dart';
+import '../widgets/admin_search_bar.dart';
+
+/// Screen 5: Jadwal Perjalanan (Terhubung ke tabel `public.train_schedules` Supabase)
+/// Sinkron dengan pencarian jadwal User (Antar Kota, Lokal, Komuter, Bandara).
 class JadwalPerjalananScreen extends StatefulWidget {
   const JadwalPerjalananScreen({super.key});
 
@@ -15,83 +16,44 @@ class JadwalPerjalananScreen extends StatefulWidget {
 
 class _JadwalPerjalananScreenState extends State<JadwalPerjalananScreen> {
   final TextEditingController _searchCtrl = TextEditingController();
-  int _selectedDateIndex = 0;
-  String _selectedStatus = 'Semua Status';
 
-  final List<String> _statusFilters = [
-    'Semua Status',
+  bool _isLoading = true;
+  String _selectedStatus = 'Semua';
+  String _selectedCategory = 'Semua';
+
+  List<TrainScheduleItem> _schedules = [];
+  List<AdminTrainItem> _trains = [];
+  List<AdminStationItem> _stations = [];
+
+  static const List<String> _statusFilters = [
+    'Semua',
     'Tepat Waktu',
     'Boarding',
-    'Terlambat',
     'Persiapan',
+    'Terlambat',
+    'Dibatalkan',
   ];
 
-  final List<Map<String, String>> _dates = [
-    {'day': 'Sen', 'date': '24 Nov'},
-    {'day': 'Sel', 'date': '25 Nov'},
-    {'day': 'Rab', 'date': '26 Nov'},
-    {'day': 'Kam', 'date': '27 Nov'},
-    {'day': 'Jum', 'date': '28 Nov'},
+  static const List<String> _categoryFilters = [
+    'Semua',
+    'ANTAR_KOTA',
+    'LOKAL',
+    'KOMUTER',
+    'BANDARA',
   ];
 
-  final List<Map<String, dynamic>> _schedules = [
-    {
-      'trainNumber': 'KA 1',
-      'trainName': 'Argo Bromo Anggrek',
-      'class': 'Eksekutif Stainless Steel',
-      'origin': 'Gambir (GMR)',
-      'dest': 'Surabaya Pasarturi (SBI)',
-      'depTime': '08:20',
-      'arrTime': '16:35',
-      'duration': '8j 15m',
-      'platform': 'Peron 3 Jalur 2',
-      'status': 'Tepat Waktu',
-      'occupancyPct': 0.96,
-      'seats': '384 / 400 Kursi',
-    },
-    {
-      'trainNumber': 'KA 67',
-      'trainName': 'Taksaka Pagi',
-      'class': 'Eksekutif Hype Trip',
-      'origin': 'Gambir (GMR)',
-      'dest': 'Yogyakarta (YK)',
-      'depTime': '09:10',
-      'arrTime': '15:25',
-      'duration': '6j 15m',
-      'platform': 'Peron 1 Jalur 4',
-      'status': 'Boarding',
-      'occupancyPct': 1.0,
-      'seats': '350 / 350 Kursi (Penuh)',
-    },
-    {
-      'trainNumber': 'KA 38',
-      'trainName': 'Argo Parahyangan',
-      'class': 'Eksekutif & Luxury',
-      'origin': 'Gambir (GMR)',
-      'dest': 'Bandung (BD)',
-      'depTime': '10:15',
-      'arrTime': '13:00',
-      'duration': '2j 45m',
-      'platform': 'Peron 2 Jalur 1',
-      'status': 'Terlambat',
-      'occupancyPct': 0.88,
-      'seats': '352 / 400 Kursi',
-    },
-    {
-      'trainNumber': 'KA 55',
-      'trainName': 'Gajayana',
-      'class': 'Eksekutif Compartment',
-      'origin': 'Gambir (GMR)',
-      'dest': 'Malang Kotabaru (ML)',
-      'depTime': '18:40',
-      'arrTime': '06:10 (+1)',
-      'duration': '11j 30m',
-      'platform': 'Peron 4 Jalur 3',
-      'status': 'Persiapan',
-      'occupancyPct': 0.72,
-      'seats': '230 / 320 Kursi',
-    },
+  static const List<String> _availableClassChoices = [
+    'Eksekutif',
+    'Luxury',
+    'Bisnis',
+    'Ekonomi',
   ];
+
+  @override
+  void initState() {
+    super.initState();
+    _loadData();
+  }
 
   @override
   void dispose() {
@@ -99,666 +61,1104 @@ class _JadwalPerjalananScreenState extends State<JadwalPerjalananScreen> {
     super.dispose();
   }
 
-  void _showAddEditScheduleModal({Map<String, dynamic>? item}) {
-    final isEdit = item != null;
-    final trainCtrl = TextEditingController(
-      text: item != null ? '${item['trainNumber']} - ${item['trainName']}' : '',
-    );
-    final depCtrl = TextEditingController(text: item?['depTime'] ?? '');
-    final arrCtrl = TextEditingController(text: item?['arrTime'] ?? '');
-    final platCtrl = TextEditingController(text: item?['platform'] ?? '');
-    String status = item?['status'] ?? 'Tepat Waktu';
-    String? errorMsg;
+  Future<void> _loadData() async {
+    if (!mounted) return;
+    setState(() => _isLoading = true);
 
-    showModalBottomSheet(
+    final results = await Future.wait([
+      AdminService.getTrainSchedules(),
+      AdminService.getTrains(),
+      AdminService.getStations(),
+    ]);
+
+    if (!mounted) return;
+    setState(() {
+      _schedules = results[0] as List<TrainScheduleItem>;
+      _trains = results[1] as List<AdminTrainItem>;
+      _stations = results[2] as List<AdminStationItem>;
+      _isLoading = false;
+    });
+  }
+
+  List<TrainScheduleItem> get _filteredSchedules {
+    final q = _searchCtrl.text.trim().toLowerCase();
+    return _schedules.where((item) {
+      if (_selectedStatus != 'Semua' && item.status != _selectedStatus) {
+        return false;
+      }
+      if (_selectedCategory != 'Semua' &&
+          item.category.toUpperCase() != _selectedCategory) {
+        return false;
+      }
+      if (q.isEmpty) return true;
+      return item.trainNumber.toLowerCase().contains(q) ||
+          item.trainName.toLowerCase().contains(q) ||
+          item.originCode.toLowerCase().contains(q) ||
+          item.originName.toLowerCase().contains(q) ||
+          item.destCode.toLowerCase().contains(q) ||
+          item.destName.toLowerCase().contains(q) ||
+          item.category.toLowerCase().contains(q);
+    }).toList();
+  }
+
+  Future<void> _changeStatus(TrainScheduleItem item, String newStatus) async {
+    if (item.status == newStatus) return;
+    final res = await AdminService.updateScheduleStatus(
+      id: item.id,
+      newStatus: newStatus,
+    );
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(res.message),
+        backgroundColor: res.success ? AdminTheme.success : AdminTheme.error,
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+    if (res.success) {
+      await _loadData();
+    }
+  }
+
+  void _showStatusPicker(TrainScheduleItem item) {
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) {
+        final statuses = _statusFilters.where((s) => s != 'Semua').toList();
+        return Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Ubah Status ${item.trainName} (${item.trainNumber})',
+                style: const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w800,
+                  color: AdminTheme.textPrimary,
+                ),
+              ),
+              const SizedBox(height: 6),
+              const Text(
+                'Jika diubah ke "Dibatalkan", jadwal otomatis disembunyikan di pencarian tiket User.',
+                style: TextStyle(fontSize: 12, color: AdminTheme.textSecondary),
+              ),
+              const SizedBox(height: 12),
+              ...statuses.map((st) {
+                final selected = item.status == st;
+                return ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(
+                    selected
+                        ? Icons.radio_button_checked
+                        : Icons.radio_button_unchecked,
+                    color: selected ? AdminTheme.orange : AdminTheme.textMuted,
+                  ),
+                  title: Align(
+                    alignment: Alignment.centerLeft,
+                    child: AdminTheme.statusBadge(st),
+                  ),
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    _changeStatus(item, st);
+                  },
+                );
+              }),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  String _computeDurationText(String dep, String arr) {
+    final depParts = dep.split(':');
+    final arrParts = arr.split(':');
+    if (depParts.length < 2 || arrParts.length < 2) return '-';
+    final dH = int.tryParse(depParts[0]);
+    final dM = int.tryParse(depParts[1]);
+    final aH = int.tryParse(arrParts[0]);
+    final aM = int.tryParse(arrParts[1]);
+    if (dH == null || dM == null || aH == null || aM == null) return '-';
+
+    var diffMin = (aH * 60 + aM) - (dH * 60 + dM);
+    if (diffMin <= 0) diffMin += 24 * 60;
+    final hrs = diffMin ~/ 60;
+    final mins = diffMin % 60;
+    return '${hrs}j ${mins}m';
+  }
+
+  void _showAddEditScheduleModal({TrainScheduleItem? schedule}) {
+    final isEdit = schedule != null;
+
+    String? selectedTrainCode = schedule?.trainNumber;
+    if (selectedTrainCode != null &&
+        !_trains.any((t) => t.trainCode == selectedTrainCode)) {
+      selectedTrainCode = null;
+    }
+
+    String? selectedOriginCode = schedule?.originCode;
+    if (selectedOriginCode != null &&
+        !_stations.any((s) => s.code == selectedOriginCode)) {
+      selectedOriginCode = null;
+    }
+
+    String? selectedDestCode = schedule?.destCode;
+    if (selectedDestCode != null &&
+        !_stations.any((s) => s.code == selectedDestCode)) {
+      selectedDestCode = null;
+    }
+
+    final trainNumberCtrl =
+        TextEditingController(text: schedule?.trainNumber ?? '');
+    final trainNameCtrl = TextEditingController(text: schedule?.trainName ?? '');
+    final depCtrl =
+        TextEditingController(text: schedule?.departureTime ?? '08:00');
+    final arrCtrl =
+        TextEditingController(text: schedule?.arrivalTime ?? '12:30');
+    final durationCtrl = TextEditingController(
+      text: schedule?.duration ?? '4j 30m',
+    );
+    final fareCtrl = TextEditingController(
+      text: (schedule?.fare ?? 250000).toString(),
+    );
+    final capacityCtrl = TextEditingController(
+      text: (schedule?.capacity ?? 350).toString(),
+    );
+    final bookedCtrl = TextEditingController(
+      text: (schedule?.bookedSeats ?? 0).toString(),
+    );
+
+    String category = schedule?.category ?? 'ANTAR_KOTA';
+    String status = schedule?.status ?? 'Tepat Waktu';
+    final selectedClasses = Set<String>.from(
+      schedule?.availableClasses.isNotEmpty == true
+          ? schedule!.availableClasses
+          : const ['Eksekutif', 'Ekonomi'],
+    );
+    bool saving = false;
+
+    showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setModalState) => Container(
-          padding: EdgeInsets.only(
-            bottom: MediaQuery.of(ctx).viewInsets.bottom + 20,
-            left: 20,
-            right: 20,
-            top: 20,
-          ),
-          decoration: const BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-          ),
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Center(
-                  child: Container(
-                    width: 40,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: Colors.grey.shade300,
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 16),
-                Text(
-                  isEdit ? 'Ubah Status & Jadwal KA' : 'Tambah Jadwal Perjalanan KA',
-                  style: AdminTheme.headingL,
-                ),
-                if (errorMsg != null) ...[
-                  const SizedBox(height: 8),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFFEE2E2),
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: const Color(0xFFFECACA)),
-                    ),
-                    child: Row(
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (ctx, setModalState) {
+            void syncDuration() {
+              durationCtrl.text =
+                  _computeDurationText(depCtrl.text.trim(), arrCtrl.text.trim());
+            }
+
+            return Padding(
+              padding: EdgeInsets.only(
+                left: 20,
+                right: 20,
+                top: 20,
+                bottom: MediaQuery.of(ctx).viewInsets.bottom + 24,
+              ),
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
                       children: [
-                        const Icon(Icons.error_outline_rounded,
-                            color: Color(0xFFDC2626), size: 16),
-                        const SizedBox(width: 8),
                         Expanded(
                           child: Text(
-                            errorMsg!,
+                            isEdit
+                                ? 'Edit Jadwal Perjalanan'
+                                : 'Tambah Jadwal Perjalanan Baru',
                             style: const TextStyle(
-                              fontSize: 11,
-                              color: Color(0xFFDC2626),
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-                const SizedBox(height: 14),
-                _buildField('Armada Kereta *', trainCtrl, 'KA 1 - Argo Bromo Anggrek'),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Expanded(child: _buildField('Jam Berangkat *', depCtrl, '08:20')),
-                    const SizedBox(width: 10),
-                    Expanded(child: _buildField('Jam Tiba *', arrCtrl, '16:35')),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                _buildField('Peron & Jalur', platCtrl, 'Peron 3 Jalur 2'),
-                const SizedBox(height: 14),
-                const Text(
-                  'Status Perjalanan',
-                  style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
-                ),
-                const SizedBox(height: 6),
-                Wrap(
-                  spacing: 8,
-                  children: ['Tepat Waktu', 'Boarding', 'Terlambat', 'Persiapan']
-                      .map((st) {
-                    final sel = status == st;
-                    return ChoiceChip(
-                      label: Text(st),
-                      selected: sel,
-                      onSelected: (_) => setModalState(() => status = st),
-                      selectedColor: AdminTheme.deepNavy,
-                      labelStyle: TextStyle(
-                        fontSize: 11,
-                        color: sel ? Colors.white : AdminTheme.textPrimary,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    );
-                  }).toList(),
-                ),
-                const SizedBox(height: 20),
-                Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton(
-                        onPressed: () => Navigator.pop(ctx),
-                        style: AdminTheme.outlinedButton,
-                        child: const Text('Batal'),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: ElevatedButton(
-                        onPressed: () {
-                          final train = trainCtrl.text.trim();
-                          final dep = depCtrl.text.trim();
-                          final arr = arrCtrl.text.trim();
-
-                          if (train.isEmpty) {
-                            setModalState(() => errorMsg = 'Pilihan armada kereta wajib diisi!');
-                            return;
-                          }
-                          if (dep.isEmpty || arr.isEmpty) {
-                            setModalState(() => errorMsg = 'Jam berangkat dan tiba wajib diisi!');
-                            return;
-                          }
-
-                          Navigator.pop(ctx);
-                          setState(() {
-                            if (isEdit) {
-                              final idx = _schedules.indexOf(item!);
-                              if (idx != -1) {
-                                _schedules[idx] = {
-                                  ...item,
-                                  'depTime': dep,
-                                  'arrTime': arr,
-                                  'platform': platCtrl.text.trim().isNotEmpty
-                                      ? platCtrl.text.trim()
-                                      : item['platform'],
-                                  'status': status,
-                                };
-                              }
-                            } else {
-                              final parts = train.split('-');
-                              final num = parts.isNotEmpty ? parts.first.trim() : 'KA Baru';
-                              final name = parts.length > 1 ? parts.last.trim() : train;
-                              _schedules.insert(0, {
-                                'trainNumber': num,
-                                'trainName': name,
-                                'class': 'Eksekutif Stainless Steel',
-                                'origin': 'Gambir (GMR)',
-                                'dest': 'Surabaya (SBI)',
-                                'depTime': dep,
-                                'arrTime': arr,
-                                'duration': '8j 00m',
-                                'platform': platCtrl.text.trim().isNotEmpty
-                                    ? platCtrl.text.trim()
-                                    : 'Peron 1 Jalur 1',
-                                'status': status,
-                                'occupancyPct': 0.85,
-                                'seats': '340 / 400 Kursi',
-                              });
-                            }
-                          });
-
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text(
-                                isEdit
-                                    ? 'Jadwal KA berhasil diperbarui'
-                                    : 'Jadwal perjalanan baru berhasil dijadwalkan',
-                              ),
-                              backgroundColor: AdminTheme.deepNavy,
-                              behavior: SnackBarBehavior.floating,
-                            ),
-                          );
-                        },
-                        style: AdminTheme.primaryButton,
-                        child: Text(isEdit ? 'Simpan' : 'Tambah Jadwal'),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildField(String label, TextEditingController ctrl, String hint) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          label,
-          style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
-        ),
-        const SizedBox(height: 5),
-        TextField(
-          controller: ctrl,
-          style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
-          decoration: AdminTheme.makeInputDecoration(hintText: hint),
-        ),
-      ],
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final query = _searchCtrl.text.toLowerCase();
-    final filtered = _schedules.where((s) {
-      final matchesSearch = s['trainNumber'].toString().toLowerCase().contains(query) ||
-          s['trainName'].toString().toLowerCase().contains(query) ||
-          s['origin'].toString().toLowerCase().contains(query) ||
-          s['dest'].toString().toLowerCase().contains(query);
-      if (!matchesSearch) return false;
-      if (_selectedStatus == 'Semua Status') return true;
-      return s['status'] == _selectedStatus;
-    }).toList();
-
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 32),
-      children: [
-        // Subheader Row
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Row(
-              children: [
-                Container(
-                  width: 6,
-                  height: 6,
-                  decoration: const BoxDecoration(
-                    color: Color(0xFF10B981),
-                    shape: BoxShape.circle,
-                  ),
-                ),
-                const SizedBox(width: 6),
-                const Text(
-                  'JADWAL DINAS OPERASI KA',
-                  style: TextStyle(
-                    fontSize: 9.5,
-                    fontWeight: FontWeight.w800,
-                    color: AdminTheme.textSecondary,
-                    letterSpacing: 0.8,
-                  ),
-                ),
-              ],
-            ),
-            const Text(
-              'Realtime Dispatch',
-              style: TextStyle(
-                fontSize: 10,
-                fontWeight: FontWeight.w700,
-                color: AdminTheme.deepNavy,
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 8),
-
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            const Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Jadwal Perjalanan',
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w900,
-                      color: AdminTheme.textPrimary,
-                    ),
-                  ),
-                  SizedBox(height: 2),
-                  Text(
-                    'Monitoring Jadwal, Okupansi & Gate Dispatcher',
-                    style: TextStyle(
-                      fontSize: 10.5,
-                      color: AdminTheme.textSecondary,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            ElevatedButton.icon(
-              onPressed: () => _showAddEditScheduleModal(),
-              icon: const Icon(Icons.add_rounded, size: 15),
-              label: const Text(
-                'Tambah Jadwal',
-                style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800),
-              ),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AdminTheme.deepNavy,
-                foregroundColor: Colors.white,
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                elevation: 0,
-              ),
-            ),
-          ],
-        ),
-
-        const SizedBox(height: 12),
-
-        // Horizontal Date Selector
-        _buildDateSelectorStrip(),
-
-        const SizedBox(height: 12),
-
-        // Search Bar
-        AdminSearchBar(
-          controller: _searchCtrl,
-          hintText: 'Cari nomor KA, nama kereta, atau rute...',
-          padding: EdgeInsets.zero,
-          onChanged: (_) => setState(() {}),
-        ),
-
-        const SizedBox(height: 10),
-
-        // Status Filter Chips
-        AdminFilterChips(
-          options: _statusFilters,
-          selected: _selectedStatus,
-          padding: EdgeInsets.zero,
-          onSelected: (val) => setState(() => _selectedStatus = val),
-        ),
-
-        const SizedBox(height: 14),
-
-        // Schedule Cards List or Empty State
-        if (filtered.isEmpty)
-          AdminEmptyState(
-            title: 'Jadwal KA Tidak Ditemukan',
-            description:
-                'Tidak ada jadwal perjalanan kereta yang sesuai dengan kata kunci "${_searchCtrl.text}" atau status yang dipilih.',
-            onReset: () {
-              setState(() {
-                _searchCtrl.clear();
-                _selectedStatus = 'Semua Status';
-              });
-            },
-          )
-        else
-          ...filtered.map((s) => _buildScheduleCard(s)),
-      ],
-    );
-  }
-
-  Widget _buildDateSelectorStrip() {
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: Row(
-        children: List.generate(_dates.length, (idx) {
-          final isSelected = _selectedDateIndex == idx;
-          final d = _dates[idx];
-
-          return Padding(
-            padding: const EdgeInsets.only(right: 8),
-            child: InkWell(
-              onTap: () => setState(() => _selectedDateIndex = idx),
-              borderRadius: BorderRadius.circular(10),
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                decoration: BoxDecoration(
-                  color: isSelected ? AdminTheme.deepNavy : Colors.white,
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(
-                    color: isSelected ? AdminTheme.deepNavy : AdminTheme.border,
-                  ),
-                  boxShadow: isSelected
-                      ? [
-                          BoxShadow(
-                            color: AdminTheme.deepNavy.withValues(alpha: 0.2),
-                            blurRadius: 6,
-                            offset: const Offset(0, 2),
-                          ),
-                        ]
-                      : null,
-                ),
-                child: Column(
-                  children: [
-                    Text(
-                      d['day']!,
-                      style: TextStyle(
-                        fontSize: 10,
-                        fontWeight: FontWeight.w600,
-                        color: isSelected ? Colors.white70 : AdminTheme.textMuted,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      d['date']!,
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w800,
-                        color: isSelected ? Colors.white : AdminTheme.textPrimary,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          );
-        }),
-      ),
-    );
-  }
-
-  Widget _buildScheduleCard(Map<String, dynamic> s) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      decoration: AdminTheme.elevatedCardDecoration,
-      padding: const EdgeInsets.all(14),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Header: Train Number, Name, Class + Status Badge
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Expanded(
-                child: Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                      decoration: BoxDecoration(
-                        color: AdminTheme.deepNavy,
-                        borderRadius: BorderRadius.circular(5),
-                      ),
-                      child: Text(
-                        s['trainNumber'],
-                        style: const TextStyle(
-                          fontSize: 9.5,
-                          fontWeight: FontWeight.w900,
-                          color: Colors.white,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            s['trainName'],
-                            style: const TextStyle(
-                              fontSize: 13,
+                              fontSize: 18,
                               fontWeight: FontWeight.w800,
                               color: AdminTheme.textPrimary,
                             ),
                           ),
-                          Text(
-                            s['class'],
-                            style: const TextStyle(
-                              fontSize: 9.5,
-                              color: AdminTheme.textSecondary,
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.close),
+                          onPressed: () => Navigator.pop(ctx),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    if (_trains.isNotEmpty) ...[
+                      DropdownButtonFormField<String>(
+                        initialValue: selectedTrainCode,
+                        isExpanded: true,
+                        decoration: AdminTheme.makeInputDecoration(
+                          labelText: 'Pilih Armada (public.trains)',
+                          hintText: 'Pilih kereta dari master data',
+                        ),
+                        items: _trains
+                            .map(
+                              (t) => DropdownMenuItem<String>(
+                                value: t.trainCode,
+                                child: Text(
+                                  '${t.trainCode} • ${t.trainName} (${t.trainType})',
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            )
+                            .toList(),
+                        onChanged: (val) {
+                          if (val == null) return;
+                          final found =
+                              _trains.firstWhere((t) => t.trainCode == val);
+                          setModalState(() {
+                            selectedTrainCode = val;
+                            trainNumberCtrl.text = found.trainCode;
+                            trainNameCtrl.text = found.trainName;
+                            category = found.trainType;
+                          });
+                        },
+                      ),
+                      const SizedBox(height: 12),
+                    ],
+                    Row(
+                      children: [
+                        Expanded(
+                          flex: 2,
+                          child: TextField(
+                            controller: trainNumberCtrl,
+                            decoration: AdminTheme.makeInputDecoration(
+                              labelText: 'No. KA',
+                              hintText: 'KA-101',
                             ),
                           ),
-                        ],
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          flex: 3,
+                          child: TextField(
+                            controller: trainNameCtrl,
+                            decoration: AdminTheme.makeInputDecoration(
+                              labelText: 'Nama Kereta',
+                              hintText: 'KA Argo Parahyangan',
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    DropdownButtonFormField<String>(
+                      initialValue: _categoryFilters.contains(category) &&
+                              category != 'Semua'
+                          ? category
+                          : 'ANTAR_KOTA',
+                      decoration: AdminTheme.makeInputDecoration(
+                        labelText: 'Kategori Layanan (Menu User)',
+                      ),
+                      items: const [
+                        DropdownMenuItem(
+                          value: 'ANTAR_KOTA',
+                          child: Text('ANTAR_KOTA (Kereta Antar Kota)'),
+                        ),
+                        DropdownMenuItem(
+                          value: 'LOKAL',
+                          child: Text('LOKAL (Kereta Lokal)'),
+                        ),
+                        DropdownMenuItem(
+                          value: 'KOMUTER',
+                          child: Text('KOMUTER (KRL Commuter Line)'),
+                        ),
+                        DropdownMenuItem(
+                          value: 'BANDARA',
+                          child: Text('BANDARA (KA Bandara)'),
+                        ),
+                      ],
+                      onChanged: (val) {
+                        if (val != null) {
+                          setModalState(() => category = val);
+                        }
+                      },
+                    ),
+                    const SizedBox(height: 12),
+                    DropdownButtonFormField<String>(
+                      initialValue: selectedOriginCode,
+                      isExpanded: true,
+                      decoration: AdminTheme.makeInputDecoration(
+                        labelText: 'Stasiun Asal (public.stations)',
+                        hintText: 'Pilih stasiun asal',
+                      ),
+                      items: _stations
+                          .map(
+                            (s) => DropdownMenuItem<String>(
+                              value: s.code,
+                              child: Text(
+                                '${s.code} - ${s.name} (${s.city})',
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          )
+                          .toList(),
+                      onChanged: (val) {
+                        setModalState(() => selectedOriginCode = val);
+                      },
+                    ),
+                    const SizedBox(height: 12),
+                    DropdownButtonFormField<String>(
+                      initialValue: selectedDestCode,
+                      isExpanded: true,
+                      decoration: AdminTheme.makeInputDecoration(
+                        labelText: 'Stasiun Tujuan (public.stations)',
+                        hintText: 'Pilih stasiun tujuan',
+                      ),
+                      items: _stations
+                          .map(
+                            (s) => DropdownMenuItem<String>(
+                              value: s.code,
+                              child: Text(
+                                '${s.code} - ${s.name} (${s.city})',
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          )
+                          .toList(),
+                      onChanged: (val) {
+                        setModalState(() => selectedDestCode = val);
+                      },
+                    ),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: depCtrl,
+                            onChanged: (_) => syncDuration(),
+                            decoration: AdminTheme.makeInputDecoration(
+                              labelText: 'Berangkat',
+                              hintText: '08:00',
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: TextField(
+                            controller: arrCtrl,
+                            onChanged: (_) => syncDuration(),
+                            decoration: AdminTheme.makeInputDecoration(
+                              labelText: 'Tiba',
+                              hintText: '12:30',
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: TextField(
+                            controller: durationCtrl,
+                            decoration: AdminTheme.makeInputDecoration(
+                              labelText: 'Durasi',
+                              hintText: '4j 30m',
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        Expanded(
+                          flex: 2,
+                          child: TextField(
+                            controller: fareCtrl,
+                            keyboardType: TextInputType.number,
+                            decoration: AdminTheme.makeInputDecoration(
+                              labelText: 'Tarif Dasar (Rp)',
+                              hintText: '250000',
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: TextField(
+                            controller: capacityCtrl,
+                            keyboardType: TextInputType.number,
+                            decoration: AdminTheme.makeInputDecoration(
+                              labelText: 'Kapasitas',
+                              hintText: '350',
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: TextField(
+                            controller: bookedCtrl,
+                            keyboardType: TextInputType.number,
+                            decoration: AdminTheme.makeInputDecoration(
+                              labelText: 'Terisi',
+                              hintText: '0',
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    DropdownButtonFormField<String>(
+                      initialValue:
+                          _statusFilters.contains(status) && status != 'Semua'
+                              ? status
+                              : 'Tepat Waktu',
+                      decoration: AdminTheme.makeInputDecoration(
+                        labelText: 'Status Perjalanan',
+                      ),
+                      items: _statusFilters
+                          .where((s) => s != 'Semua')
+                          .map(
+                            (s) => DropdownMenuItem(value: s, child: Text(s)),
+                          )
+                          .toList(),
+                      onChanged: (val) {
+                        if (val != null) setModalState(() => status = val);
+                      },
+                    ),
+                    const SizedBox(height: 12),
+                    const Text(
+                      'Kelas Tersedia',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: AdminTheme.textSecondary,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 6,
+                      children: _availableClassChoices.map((cls) {
+                        final selected = selectedClasses.contains(cls);
+                        return FilterChip(
+                          label: Text(cls),
+                          selected: selected,
+                          selectedColor:
+                              AdminTheme.orange.withValues(alpha: 0.16),
+                          checkmarkColor: AdminTheme.orange,
+                          onSelected: (v) {
+                            setModalState(() {
+                              if (v) {
+                                selectedClasses.add(cls);
+                              } else if (selectedClasses.length > 1) {
+                                selectedClasses.remove(cls);
+                              }
+                            });
+                          },
+                        );
+                      }).toList(),
+                    ),
+                    const SizedBox(height: 20),
+                    SizedBox(
+                      width: double.infinity,
+                      child: ElevatedButton(
+                        style: AdminTheme.primaryButton,
+                        onPressed: saving
+                            ? null
+                            : () async {
+                                final tNum = trainNumberCtrl.text.trim();
+                                final tName = trainNameCtrl.text.trim();
+                                final oCode = selectedOriginCode ??
+                                    schedule?.originCode ??
+                                    '';
+                                final dCode = selectedDestCode ??
+                                    schedule?.destCode ??
+                                    '';
+
+                                if (tNum.isEmpty ||
+                                    tName.isEmpty ||
+                                    oCode.isEmpty ||
+                                    dCode.isEmpty) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(
+                                      content: Text(
+                                        'Nomor KA, nama kereta, stasiun asal, dan tujuan wajib diisi.',
+                                      ),
+                                      behavior: SnackBarBehavior.floating,
+                                    ),
+                                  );
+                                  return;
+                                }
+                                if (oCode == dCode) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(
+                                      content: Text(
+                                        'Stasiun asal dan tujuan tidak boleh sama.',
+                                      ),
+                                      behavior: SnackBarBehavior.floating,
+                                    ),
+                                  );
+                                  return;
+                                }
+
+                                final originStation = _stations
+                                    .where((s) => s.code == oCode)
+                                    .firstOrNull;
+                                final destStation = _stations
+                                    .where((s) => s.code == dCode)
+                                    .firstOrNull;
+
+                                final fareVal =
+                                    int.tryParse(fareCtrl.text.trim()) ?? 0;
+                                final capVal =
+                                    int.tryParse(capacityCtrl.text.trim()) ??
+                                        350;
+                                final bookedVal =
+                                    int.tryParse(bookedCtrl.text.trim()) ?? 0;
+                                final availSeats =
+                                    (capVal - bookedVal).clamp(0, capVal);
+
+                                setModalState(() => saving = true);
+
+                                final payload = TrainScheduleItem(
+                                  id: schedule?.id ?? '',
+                                  trainNumber: tNum,
+                                  trainName: tName,
+                                  category: category,
+                                  originCode: oCode,
+                                  originName: originStation?.name ??
+                                      schedule?.originName ??
+                                      oCode,
+                                  originCity: originStation?.city ??
+                                      schedule?.originCity ??
+                                      '',
+                                  destCode: dCode,
+                                  destName: destStation?.name ??
+                                      schedule?.destName ??
+                                      dCode,
+                                  destCity: destStation?.city ??
+                                      schedule?.destCity ??
+                                      '',
+                                  origin: originStation != null
+                                      ? '${originStation.name} (${originStation.code})'
+                                      : schedule?.origin ?? oCode,
+                                  destination: destStation != null
+                                      ? '${destStation.name} (${destStation.code})'
+                                      : schedule?.destination ?? dCode,
+                                  departureTime: depCtrl.text.trim(),
+                                  arrivalTime: arrCtrl.text.trim(),
+                                  duration: durationCtrl.text.trim(),
+                                  status: status,
+                                  capacity: capVal,
+                                  bookedSeats: bookedVal,
+                                  availableSeats: availSeats,
+                                  baseFare: fareVal,
+                                  fare: fareVal.toDouble(),
+                                  availableClasses: selectedClasses.toList(),
+                                );
+
+                                final res = isEdit
+                                    ? await AdminService.updateTrainSchedule(
+                                        payload,
+                                      )
+                                    : await AdminService.createTrainSchedule(
+                                        payload,
+                                      );
+
+                                if (!ctx.mounted) return;
+                                setModalState(() => saving = false);
+
+                                if (res.success) {
+                                  Navigator.pop(ctx);
+                                  if (mounted) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(
+                                        content: Text(res.message),
+                                        backgroundColor: AdminTheme.success,
+                                        behavior: SnackBarBehavior.floating,
+                                      ),
+                                    );
+                                    await _loadData();
+                                  }
+                                } else {
+                                  ScaffoldMessenger.of(ctx).showSnackBar(
+                                    SnackBar(
+                                      content: Text(res.message),
+                                      backgroundColor: AdminTheme.error,
+                                      behavior: SnackBarBehavior.floating,
+                                    ),
+                                  );
+                                }
+                              },
+                        child: Text(
+                          saving
+                              ? 'Menyimpan...'
+                              : (isEdit
+                                  ? 'Simpan Perubahan Jadwal'
+                                  : 'Terbitkan Jadwal ke Database'),
+                        ),
                       ),
                     ),
                   ],
                 ),
               ),
-              AdminStatusBadge(status: s['status']),
-            ],
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Future<void> _confirmDelete(TrainScheduleItem item) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Hapus Jadwal Perjalanan'),
+        content: Text(
+          'Hapus jadwal ${item.trainName} (${item.trainNumber}) rute ${item.originCode} → ${item.destCode} dari Supabase?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Batal'),
           ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: AdminTheme.error),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Hapus', style: TextStyle(color: Colors.white)),
+          ),
+        ],
+      ),
+    );
 
-          const SizedBox(height: 12),
+    if (confirmed != true) return;
+    final res = await AdminService.deleteTrainSchedule(id: item.id);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(res.message),
+        backgroundColor: res.success ? AdminTheme.success : AdminTheme.error,
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+    if (res.success) {
+      await _loadData();
+    }
+  }
 
-          // Schedule Times & Route
-          Container(
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(
-              color: AdminTheme.background,
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                // Departure
-                Column(
+  @override
+  Widget build(BuildContext context) {
+    final filtered = _filteredSchedules;
+    final total = _schedules.length;
+    final onTime =
+        _schedules.where((s) => s.status == 'Tepat Waktu').length;
+    final delayed =
+        _schedules.where((s) => s.status == 'Terlambat').length;
+    final cancelled =
+        _schedules.where((s) => s.status == 'Dibatalkan').length;
+
+    return RefreshIndicator(
+      color: AdminTheme.orange,
+      onRefresh: _loadData,
+      child: ListView(
+        padding: const EdgeInsets.all(20),
+        children: [
+          Row(
+            children: [
+              const Expanded(
+                child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    Text('Jadwal Perjalanan', style: AdminTheme.headingL),
+                    SizedBox(height: 4),
                     Text(
-                      s['depTime'],
-                      style: const TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w900,
-                        color: AdminTheme.textPrimary,
-                      ),
-                    ),
-                    Text(
-                      s['origin'],
-                      style: const TextStyle(
-                        fontSize: 10,
-                        fontWeight: FontWeight.w600,
+                      'Sumber live tabel public.train_schedules (sinkron ke pencarian tiket User)',
+                      style: TextStyle(
+                        fontSize: 13,
                         color: AdminTheme.textSecondary,
                       ),
                     ),
                   ],
                 ),
+              ),
+              IconButton(
+                tooltip: 'Muat ulang',
+                onPressed: _loadData,
+                icon: const Icon(Icons.refresh, color: AdminTheme.deepNavy),
+              ),
+              const SizedBox(width: 6),
+              ElevatedButton.icon(
+                style: AdminTheme.primaryButton,
+                onPressed: () => _showAddEditScheduleModal(),
+                icon: const Icon(Icons.add, size: 18),
+                label: const Text('Buat Jadwal'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
 
-                // Arrow with duration
-                Column(
-                  children: [
-                    Text(
-                      s['duration'],
-                      style: const TextStyle(
-                        fontSize: 9.5,
-                        fontWeight: FontWeight.w700,
-                        color: AdminTheme.orange,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    const Row(
-                      children: [
-                        Icon(Icons.arrow_forward_rounded,
-                            size: 16, color: AdminTheme.deepNavy),
-                      ],
-                    ),
-                  ],
+          // Summary KPI row
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                _buildKpiPill(
+                  'Total Jadwal',
+                  '$total',
+                  AdminTheme.deepNavy,
+                  Icons.train_rounded,
                 ),
-
-                // Arrival
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    Text(
-                      s['arrTime'],
-                      style: const TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w900,
-                        color: AdminTheme.textPrimary,
-                      ),
-                    ),
-                    Text(
-                      s['dest'],
-                      style: const TextStyle(
-                        fontSize: 10,
-                        fontWeight: FontWeight.w600,
-                        color: AdminTheme.textSecondary,
-                      ),
-                    ),
-                  ],
+                const SizedBox(width: 10),
+                _buildKpiPill(
+                  'Tepat Waktu',
+                  '$onTime',
+                  AdminTheme.success,
+                  Icons.check_circle_outline,
+                ),
+                const SizedBox(width: 10),
+                _buildKpiPill(
+                  'Terlambat',
+                  '$delayed',
+                  AdminTheme.warning,
+                  Icons.schedule_outlined,
+                ),
+                const SizedBox(width: 10),
+                _buildKpiPill(
+                  'Dibatalkan',
+                  '$cancelled',
+                  AdminTheme.error,
+                  Icons.cancel_outlined,
                 ),
               ],
             ),
           ),
+          const SizedBox(height: 16),
 
-          const SizedBox(height: 10),
+          AdminSearchBar(
+            controller: _searchCtrl,
+            hintText: 'Cari nomor KA, nama kereta, kode/nama stasiun...',
+            padding: EdgeInsets.zero,
+            onChanged: (_) => setState(() {}),
+          ),
+          const SizedBox(height: 12),
 
-          // Platform & Occupancy
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          AdminFilterChips(
+            options: _statusFilters,
+            selected: _selectedStatus,
+            padding: EdgeInsets.zero,
+            onSelected: (val) => setState(() => _selectedStatus = val),
+          ),
+          const SizedBox(height: 8),
+
+          AdminFilterChips(
+            options: _categoryFilters,
+            selected: _selectedCategory,
+            padding: EdgeInsets.zero,
+            onSelected: (val) => setState(() => _selectedCategory = val),
+          ),
+          const SizedBox(height: 16),
+
+          if (_isLoading)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 48),
+              child: Center(
+                child: CircularProgressIndicator(color: AdminTheme.orange),
+              ),
+            )
+          else if (filtered.isEmpty)
+            AdminEmptyState(
+              title: 'Tidak Ada Jadwal Ditemukan',
+              description:
+                  'Belum ada data jadwal pada tabel train_schedules atau filter tidak cocok.',
+              onReset: () {
+                _searchCtrl.clear();
+                setState(() {
+                  _selectedStatus = 'Semua';
+                  _selectedCategory = 'Semua';
+                });
+              },
+            )
+          else
+            ...filtered.map(_buildScheduleCard),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildKpiPill(String label, String val, Color color, IconData icon) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      decoration: AdminTheme.elevatedCardDecoration,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            padding: const EdgeInsets.all(6),
+            decoration: BoxDecoration(
+              color: color.withValues(alpha: 0.1),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Icon(icon, size: 16, color: color),
+          ),
+          const SizedBox(width: 10),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                children: [
-                  const Icon(Icons.meeting_room_outlined, size: 13, color: AdminTheme.deepNavy),
-                  const SizedBox(width: 4),
-                  Text(
-                    s['platform'],
-                    style: const TextStyle(
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.w700,
-                      color: AdminTheme.textPrimary,
-                    ),
-                  ),
-                ],
+              Text(
+                val,
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w800,
+                  color: color,
+                ),
               ),
               Text(
-                s['seats'],
+                label,
                 style: const TextStyle(
-                  fontSize: 10,
-                  fontWeight: FontWeight.w700,
+                  fontSize: 11,
                   color: AdminTheme.textSecondary,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
             ],
           ),
+        ],
+      ),
+    );
+  }
 
-          const SizedBox(height: 4),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(4),
-            child: LinearProgressIndicator(
-              value: s['occupancyPct'],
-              minHeight: 4,
-              backgroundColor: AdminTheme.border,
-              valueColor: AlwaysStoppedAnimation<Color>(
-                s['occupancyPct'] >= 1.0
-                    ? AdminTheme.orange
-                    : const Color(0xFF10B981),
-              ),
-            ),
-          ),
+  Widget _buildScheduleCard(TrainScheduleItem item) {
+    final occupancy =
+        item.capacity > 0 ? (item.bookedSeats / item.capacity).clamp(0.0, 1.0) : 0.0;
 
-          const SizedBox(height: 10),
-
-          // Actions
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(16),
+      decoration: AdminTheme.elevatedCardDecoration,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
           Row(
-            mainAxisAlignment: MainAxisAlignment.end,
             children: [
-              OutlinedButton.icon(
-                onPressed: () {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text('Manifest penumpang ${s['trainName']} termuat'),
-                      behavior: SnackBarBehavior.floating,
-                    ),
-                  );
-                },
-                icon: const Icon(Icons.receipt_outlined, size: 12),
-                label: const Text(
-                  'Detail Manifest',
-                  style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                decoration: BoxDecoration(
+                  color: AdminTheme.deepNavy.withValues(alpha: 0.08),
+                  borderRadius: BorderRadius.circular(6),
                 ),
-                style: OutlinedButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                  side: const BorderSide(color: AdminTheme.border),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(8),
+                child: Text(
+                  item.trainNumber,
+                  style: const TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w800,
+                    color: AdminTheme.deepNavy,
                   ),
-                  visualDensity: VisualDensity.compact,
                 ),
               ),
               const SizedBox(width: 8),
-              ElevatedButton.icon(
-                onPressed: () => _showAddEditScheduleModal(item: s),
-                icon: const Icon(Icons.edit_outlined, size: 12),
-                label: const Text(
-                  'Edit Jadwal',
-                  style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                decoration: BoxDecoration(
+                  color: AdminTheme.orange.withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(6),
                 ),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AdminTheme.deepNavy,
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(8),
+                child: Text(
+                  item.category,
+                  style: const TextStyle(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w800,
+                    color: AdminTheme.orange,
                   ),
-                  visualDensity: VisualDensity.compact,
-                  elevation: 0,
+                ),
+              ),
+              const Spacer(),
+              AdminTheme.statusBadge(
+                item.status,
+                isInteractive: true,
+                onTap: () => _showStatusPicker(item),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Text(
+            item.trainName,
+            style: const TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w800,
+              color: AdminTheme.textPrimary,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: AdminTheme.background,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: AdminTheme.border),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        item.departureTime,
+                        style: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
+                          color: AdminTheme.deepNavy,
+                        ),
+                      ),
+                      Text(
+                        '${item.originCode} • ${item.originName}',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: AdminTheme.textSecondary,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  child: Column(
+                    children: [
+                      const Icon(
+                        Icons.arrow_forward_rounded,
+                        size: 16,
+                        color: AdminTheme.orange,
+                      ),
+                      Text(
+                        item.duration,
+                        style: const TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: AdminTheme.textMuted,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Text(
+                        item.arrivalTime,
+                        style: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
+                          color: AdminTheme.deepNavy,
+                        ),
+                      ),
+                      Text(
+                        '${item.destCode} • ${item.destName}',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: AdminTheme.textSecondary,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.end,
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          'Okupansi: ${item.bookedSeats}/${item.capacity} kursi (sisa ${item.availableSeats})',
+                          style: const TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                            color: AdminTheme.textSecondary,
+                          ),
+                        ),
+                        Text(
+                          'Rp ${AdminTheme.formatCurrency(item.fare.toDouble())}',
+                          style: const TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w800,
+                            color: AdminTheme.deepNavy,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 5),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(4),
+                      child: LinearProgressIndicator(
+                        value: occupancy,
+                        minHeight: 6,
+                        backgroundColor: AdminTheme.border,
+                        color: occupancy > 0.85
+                            ? AdminTheme.warning
+                            : AdminTheme.success,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: Wrap(
+                  spacing: 6,
+                  runSpacing: 4,
+                  children: item.availableClasses
+                      .map(
+                        (cls) => Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: AdminTheme.background,
+                            borderRadius: BorderRadius.circular(6),
+                            border: Border.all(color: AdminTheme.border),
+                          ),
+                          child: Text(
+                            cls,
+                            style: const TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              color: AdminTheme.textSecondary,
+                            ),
+                          ),
+                        ),
+                      )
+                      .toList(),
+                ),
+              ),
+              TextButton.icon(
+                onPressed: () => _showAddEditScheduleModal(schedule: item),
+                icon: const Icon(Icons.edit_outlined, size: 16),
+                label: const Text('Edit'),
+              ),
+              IconButton(
+                tooltip: 'Hapus Jadwal',
+                onPressed: () => _confirmDelete(item),
+                icon: const Icon(
+                  Icons.delete_outline,
+                  color: AdminTheme.error,
+                  size: 20,
                 ),
               ),
             ],

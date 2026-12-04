@@ -178,17 +178,6 @@ class _SeatSelectionScreenState extends State<SeatSelectionScreen> {
   Set<String> get _currentOccupiedSeats =>
       _wagonOccupiedMap[_selectedWagonIndex] ?? {};
 
-  String _findFirstAvailableSeat(int wagonIdx) {
-    final occupied = _wagonOccupiedMap[wagonIdx] ?? {};
-    for (int r = 1; r <= 8; r++) {
-      for (final col in ['A', 'B', 'C', 'D']) {
-        final code = '$r$col';
-        if (!occupied.contains(code)) return code;
-      }
-    }
-    return '1A';
-  }
-
   void _onWagonChanged(int idx) {
     if (_selectedWagonIndex == idx) return;
     setState(() {

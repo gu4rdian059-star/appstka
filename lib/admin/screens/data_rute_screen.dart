@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
-import '../theme/admin_theme.dart';
-import '../widgets/admin_search_bar.dart';
-import '../widgets/admin_filter_chips.dart';
-import '../widgets/admin_empty_state.dart';
 
-/// Screen 4: Data Rute & Koridor (Sistem Kontrol Grafik Perjalanan)
+import '../theme/admin_theme.dart';
+import '../widgets/admin_empty_state.dart';
+import '../widgets/admin_filter_chips.dart';
+import '../widgets/admin_search_bar.dart';
+
+/// Screen 4: Data Rute & Koridor (Terhubung ke `public.train_schedules` & `public.stations`).
+/// Setiap rute yang dibuat langsung menambah jadwal koridor baru yang bisa dicari User.
 class DataRuteScreen extends StatefulWidget {
   const DataRuteScreen({super.key});
 
@@ -14,78 +16,27 @@ class DataRuteScreen extends StatefulWidget {
 
 class _DataRuteScreenState extends State<DataRuteScreen> {
   final TextEditingController _searchCtrl = TextEditingController();
-  String _selectedCorridor = 'Semua Jalur (64)';
+  String _selectedRegion = 'Semua';
+  bool _isLoading = true;
+  List<AdminRouteCorridorItem> _routes = [];
+  List<AdminStationItem> _stations = [];
+  List<AdminTrainItem> _trains = [];
 
-  final List<String> _corridorFilters = [
-    'Semua Jalur (64)',
-    'Lintas Utara',
-    'Lintas Selatan',
-    'Lintas Tengah',
-    'Jalur Timur',
+  final List<String> _regionFilters = const [
+    'Semua',
+    'Jabodetabek',
+    'Jawa Barat',
+    'Banten',
+    'Jawa Tengah & DIY',
+    'Jawa Timur',
+    'Sumatera',
   ];
 
-  final List<Map<String, dynamic>> _routes = [
-    {
-      'code': 'RT-01',
-      'corridor': 'LINTAS PANTURA',
-      'trackType': 'Double Track',
-      'origin': 'Gambir',
-      'originCode': 'GMR',
-      'dest': 'Surabaya Pasarturi',
-      'destCode': 'SBI',
-      'distance': '725 km',
-      'duration': '8j 15m',
-      'stops': ['CN (Cirebon)', 'SMT (Semarang)', 'SBI'],
-      'tripsPerDay': 6,
-      'trains': 'Argo Bromo Anggrek, Sembrani',
-      'corridorCategory': 'Lintas Utara',
-    },
-    {
-      'code': 'RT-04',
-      'corridor': 'LINTAS TENGAH',
-      'trackType': 'DT Lengkap',
-      'origin': 'Gambir',
-      'originCode': 'GMR',
-      'dest': 'Yogyakarta',
-      'destCode': 'YK',
-      'distance': '512 km',
-      'duration': '6j 15m',
-      'stops': ['CN', 'Bumiayu', 'PWT', 'KYA', 'KTA'],
-      'tripsPerDay': 8,
-      'trains': 'Taksaka, Argo Dwipangga',
-      'corridorCategory': 'Lintas Tengah',
-    },
-    {
-      'code': 'RT-12',
-      'corridor': 'JALUR TIMUR',
-      'trackType': 'Single Track',
-      'origin': 'Surabaya Gubeng',
-      'originCode': 'SGU',
-      'dest': 'Ketapang',
-      'destCode': 'KTG',
-      'distance': '298 km',
-      'duration': '6j 15m',
-      'stops': ['Sidoarjo', 'Bangil', 'Probolinggo', 'JBR'],
-      'tripsPerDay': 4,
-      'trains': 'Sri Tanjung, Blambangan',
-      'corridorCategory': 'Jalur Timur',
-    },
-    {
-      'code': 'RT-02',
-      'corridor': 'LINTAS SELATAN',
-      'trackType': 'Double Track',
-      'origin': 'Gambir',
-      'originCode': 'GMR',
-      'dest': 'Bandung',
-      'destCode': 'BD',
-      'distance': '169 km',
-      'duration': '2j 45m',
-      'stops': ['Cimahi', 'Sasaksaat', 'Purwakarta'],
-      'tripsPerDay': 12,
-      'trains': 'Argo Parahyangan',
-      'corridorCategory': 'Lintas Selatan',
-    },
-  ];
+  @override
+  void initState() {
+    super.initState();
+    _loadRoutes();
+  }
 
   @override
   void dispose() {
@@ -93,14 +44,48 @@ class _DataRuteScreenState extends State<DataRuteScreen> {
     super.dispose();
   }
 
-  void _showAddEditRouteModal({Map<String, dynamic>? route}) {
-    final isEdit = route != null;
-    final codeCtrl = TextEditingController(text: route?['code'] ?? '');
-    final corridorCtrl = TextEditingController(text: route?['corridor'] ?? '');
-    final originCtrl = TextEditingController(text: route?['origin'] ?? '');
-    final destCtrl = TextEditingController(text: route?['dest'] ?? '');
-    final distCtrl = TextEditingController(text: route?['distance'] ?? '');
-    final durCtrl = TextEditingController(text: route?['duration'] ?? '');
+  Future<void> _loadRoutes() async {
+    if (!mounted) return;
+    setState(() => _isLoading = true);
+    final res = await Future.wait([
+      AdminService.getRouteCorridors(),
+      AdminService.getStations(),
+      AdminService.getTrains(),
+    ]);
+    if (!mounted) return;
+    setState(() {
+      _routes = res[0] as List<AdminRouteCorridorItem>;
+      _stations = res[1] as List<AdminStationItem>;
+      _trains = res[2] as List<AdminTrainItem>;
+      _isLoading = false;
+    });
+  }
+
+  void _showCreateRouteModal() {
+    if (_stations.length < 2) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Minimal harus ada 2 stasiun di tabel stations.'),
+          backgroundColor: AdminTheme.error,
+        ),
+      );
+      return;
+    }
+
+    AdminStationItem originSt = _stations.first;
+    AdminStationItem destSt = _stations[1];
+    AdminTrainItem? selectedTrain = _trains.isNotEmpty ? _trains.first : null;
+    final trainNumCtrl = TextEditingController(
+      text: selectedTrain?.trainCode ?? 'KA 101',
+    );
+    final trainNameCtrl = TextEditingController(
+      text: selectedTrain?.trainName ?? 'KA Ekspres Nusantara',
+    );
+    final depCtrl = TextEditingController(text: '08:00 WIB');
+    final arrCtrl = TextEditingController(text: '12:30 WIB');
+    final durCtrl = TextEditingController(text: '4j 30m');
+    final fareCtrl = TextEditingController(text: '250000');
+    bool isSaving = false;
     String? errorMsg;
 
     showModalBottomSheet(
@@ -135,68 +120,155 @@ class _DataRuteScreenState extends State<DataRuteScreen> {
                   ),
                 ),
                 const SizedBox(height: 16),
-                Text(
-                  isEdit ? 'Edit Koridor Rute' : 'Buat Rute & Koridor Baru',
-                  style: AdminTheme.headingL,
+                const Text('Buat Koridor Rute Baru', style: AdminTheme.headingL),
+                const SizedBox(height: 4),
+                const Text(
+                  'Menyimpan rute & jadwal perdana ke tabel `train_schedules` Supabase.',
+                  style: TextStyle(fontSize: 11, color: AdminTheme.textSecondary),
                 ),
                 if (errorMsg != null) ...[
                   const SizedBox(height: 8),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFFEE2E2),
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: const Color(0xFFFECACA)),
-                    ),
-                    child: Row(
-                      children: [
-                        const Icon(Icons.error_outline_rounded,
-                            color: Color(0xFFDC2626), size: 16),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            errorMsg!,
-                            style: const TextStyle(
-                              fontSize: 11,
-                              color: Color(0xFFDC2626),
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ),
-                      ],
+                  Text(
+                    errorMsg!,
+                    style: const TextStyle(
+                      fontSize: 11,
+                      color: AdminTheme.error,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
                 ],
                 const SizedBox(height: 14),
+                const Text(
+                  'Stasiun Asal (dari tabel stations)',
+                  style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
+                ),
+                const SizedBox(height: 5),
+                DropdownButtonFormField<AdminStationItem>(
+                  initialValue: originSt,
+                  isExpanded: true,
+                  decoration: AdminTheme.inputDecoration,
+                  items: _stations
+                      .map(
+                        (s) => DropdownMenuItem(
+                          value: s,
+                          child: Text(
+                            '${s.name} (${s.code}) - ${s.city}',
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 12),
+                          ),
+                        ),
+                      )
+                      .toList(),
+                  onChanged: (val) {
+                    if (val != null) setModalState(() => originSt = val);
+                  },
+                ),
+                const SizedBox(height: 10),
+                const Text(
+                  'Stasiun Tujuan (dari tabel stations)',
+                  style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
+                ),
+                const SizedBox(height: 5),
+                DropdownButtonFormField<AdminStationItem>(
+                  initialValue: destSt,
+                  isExpanded: true,
+                  decoration: AdminTheme.inputDecoration,
+                  items: _stations
+                      .map(
+                        (s) => DropdownMenuItem(
+                          value: s,
+                          child: Text(
+                            '${s.name} (${s.code}) - ${s.city}',
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 12),
+                          ),
+                        ),
+                      )
+                      .toList(),
+                  onChanged: (val) {
+                    if (val != null) setModalState(() => destSt = val);
+                  },
+                ),
+                const SizedBox(height: 10),
+                if (_trains.isNotEmpty) ...[
+                  const Text(
+                    'Pilih Armada Kereta (tabel trains)',
+                    style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
+                  ),
+                  const SizedBox(height: 5),
+                  DropdownButtonFormField<AdminTrainItem>(
+                    initialValue: selectedTrain,
+                    isExpanded: true,
+                    decoration: AdminTheme.inputDecoration,
+                    items: _trains
+                        .map(
+                          (t) => DropdownMenuItem(
+                            value: t,
+                            child: Text(
+                              '${t.trainCode} • ${t.trainName}',
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontSize: 12),
+                            ),
+                          ),
+                        )
+                        .toList(),
+                    onChanged: (val) {
+                      if (val != null) {
+                        setModalState(() {
+                          selectedTrain = val;
+                          trainNumCtrl.text = val.trainCode;
+                          trainNameCtrl.text = val.trainName;
+                        });
+                      }
+                    },
+                  ),
+                  const SizedBox(height: 10),
+                ],
                 Row(
                   children: [
-                    Expanded(child: _buildField('Kode Rute *', codeCtrl, 'Misal: RT-05')),
+                    Expanded(
+                      child: _buildField('No. KA *', trainNumCtrl, 'KA 101'),
+                    ),
                     const SizedBox(width: 10),
-                    Expanded(child: _buildField('Lintasan / Koridor', corridorCtrl, 'Lintas Utara')),
+                    Expanded(
+                      child: _buildField(
+                        'Nama KA *',
+                        trainNameCtrl,
+                        'Argo Ekspres',
+                      ),
+                    ),
                   ],
                 ),
                 const SizedBox(height: 10),
                 Row(
                   children: [
-                    Expanded(child: _buildField('Stasiun Asal *', originCtrl, 'Gambir (GMR)')),
+                    Expanded(
+                      child: _buildField('Berangkat *', depCtrl, '08:00 WIB'),
+                    ),
                     const SizedBox(width: 10),
-                    Expanded(child: _buildField('Stasiun Tujuan *', destCtrl, 'Surabaya (SBI)')),
+                    Expanded(
+                      child: _buildField('Tiba *', arrCtrl, '12:30 WIB'),
+                    ),
                   ],
                 ),
                 const SizedBox(height: 10),
                 Row(
                   children: [
-                    Expanded(child: _buildField('Jarak (km)', distCtrl, '725 km')),
+                    Expanded(
+                      child: _buildField('Durasi *', durCtrl, '4j 30m'),
+                    ),
                     const SizedBox(width: 10),
-                    Expanded(child: _buildField('Waktu Tempuh', durCtrl, '8j 15m')),
+                    Expanded(
+                      child: _buildField('Tarif Dasar (Rp) *', fareCtrl, '250000'),
+                    ),
                   ],
                 ),
-                const SizedBox(height: 20),
+                const SizedBox(height: 18),
                 Row(
                   children: [
                     Expanded(
                       child: OutlinedButton(
-                        onPressed: () => Navigator.pop(ctx),
+                        onPressed: isSaving ? null : () => Navigator.pop(ctx),
                         style: AdminTheme.outlinedButton,
                         child: const Text('Batal'),
                       ),
@@ -204,82 +276,96 @@ class _DataRuteScreenState extends State<DataRuteScreen> {
                     const SizedBox(width: 12),
                     Expanded(
                       child: ElevatedButton(
-                        onPressed: () {
-                          final code = codeCtrl.text.trim().toUpperCase();
-                          final origin = originCtrl.text.trim();
-                          final dest = destCtrl.text.trim();
+                        onPressed: isSaving
+                            ? null
+                            : () async {
+                                if (originSt.code == destSt.code) {
+                                  setModalState(
+                                    () =>
+                                        errorMsg =
+                                            'Stasiun asal dan tujuan tidak boleh sama!',
+                                  );
+                                  return;
+                                }
+                                final fareVal =
+                                    int.tryParse(
+                                      fareCtrl.text.replaceAll(
+                                        RegExp(r'[^0-9]'),
+                                        '',
+                                      ),
+                                    ) ??
+                                    0;
+                                if (fareVal <= 0) {
+                                  setModalState(
+                                    () => errorMsg = 'Tarif dasar wajib > 0!',
+                                  );
+                                  return;
+                                }
 
-                          if (code.isEmpty) {
-                            setModalState(() => errorMsg = 'Kode rute wajib diisi!');
-                            return;
-                          }
-                          if (origin.isEmpty || dest.isEmpty) {
-                            setModalState(() => errorMsg = 'Stasiun asal dan tujuan wajib diisi!');
-                            return;
-                          }
+                                setModalState(() {
+                                  isSaving = true;
+                                  errorMsg = null;
+                                });
 
-                          if (!isEdit &&
-                              _routes.any((r) => r['code'].toString().toUpperCase() == code)) {
-                            setModalState(() => errorMsg = 'Kode rute "$code" sudah terdaftar!');
-                            return;
-                          }
+                                final id =
+                                    'SCH-${DateTime.now().millisecondsSinceEpoch.toString().substring(6)}';
+                                final sched = TrainScheduleItem(
+                                  id: id,
+                                  trainNumber: trainNumCtrl.text.trim(),
+                                  trainName: trainNameCtrl.text.trim(),
+                                  category: 'Eksekutif',
+                                  originCode: originSt.code,
+                                  originName: originSt.name,
+                                  originCity: originSt.city,
+                                  destCode: destSt.code,
+                                  destName: destSt.name,
+                                  destCity: destSt.city,
+                                  origin: '${originSt.name} (${originSt.code})',
+                                  destination: '${destSt.name} (${destSt.code})',
+                                  departureTime: depCtrl.text.trim(),
+                                  arrivalTime: arrCtrl.text.trim(),
+                                  duration: durCtrl.text.trim(),
+                                  status: 'Tepat Waktu',
+                                  capacity: 500,
+                                  bookedSeats: 0,
+                                  availableSeats: 50,
+                                  baseFare: fareVal,
+                                  fare: fareVal.toDouble(),
+                                  availableClasses: const ['Eksekutif', 'Ekonomi'],
+                                );
 
-                          Navigator.pop(ctx);
-                          setState(() {
-                            if (isEdit) {
-                              final idx = _routes.indexOf(route);
-                              if (idx != -1) {
-                                _routes[idx] = {
-                                  ...route,
-                                  'code': code,
-                                  'corridor': corridorCtrl.text.trim().isNotEmpty
-                                      ? corridorCtrl.text.trim()
-                                      : route['corridor'],
-                                  'origin': origin,
-                                  'dest': dest,
-                                  'distance': distCtrl.text.trim().isNotEmpty
-                                      ? distCtrl.text.trim()
-                                      : route['distance'],
-                                  'duration': durCtrl.text.trim().isNotEmpty
-                                      ? durCtrl.text.trim()
-                                      : route['duration'],
-                                };
-                              }
-                            } else {
-                              _routes.insert(0, {
-                                'code': code,
-                                'corridor': corridorCtrl.text.trim().isNotEmpty
-                                    ? corridorCtrl.text.trim()
-                                    : 'LINTAS OPERASIONAL',
-                                'trackType': 'Double Track',
-                                'origin': origin,
-                                'originCode': origin.length >= 3 ? origin.substring(0, 3).toUpperCase() : 'STA',
-                                'dest': dest,
-                                'destCode': dest.length >= 3 ? dest.substring(0, 3).toUpperCase() : 'END',
-                                'distance': distCtrl.text.trim().isNotEmpty ? distCtrl.text.trim() : '350 km',
-                                'duration': durCtrl.text.trim().isNotEmpty ? durCtrl.text.trim() : '4j 30m',
-                                'stops': ['Stasiun Antara 1', 'Stasiun Antara 2'],
-                                'tripsPerDay': 6,
-                                'trains': 'KA Reguler & Tambahan',
-                                'corridorCategory': 'Lintas Utara',
-                              });
-                            }
-                          });
-
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text(
-                                isEdit
-                                    ? 'Rute $code berhasil diperbarui'
-                                    : 'Rute baru $code berhasil disimpan ke grafik dinas',
-                              ),
-                              backgroundColor: AdminTheme.deepNavy,
-                              behavior: SnackBarBehavior.floating,
-                            ),
-                          );
-                        },
+                                final res =
+                                    await AdminService.createTrainSchedule(sched);
+                                if (!ctx.mounted) return;
+                                if (res.success) {
+                                  Navigator.pop(ctx);
+                                  await _loadRoutes();
+                                  if (!mounted) return;
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(
+                                      content: Text(res.message),
+                                      backgroundColor: AdminTheme.deepNavy,
+                                      behavior: SnackBarBehavior.floating,
+                                    ),
+                                  );
+                                } else {
+                                  setModalState(() {
+                                    isSaving = false;
+                                    errorMsg = res.message;
+                                  });
+                                }
+                              },
                         style: AdminTheme.primaryButton,
-                        child: Text(isEdit ? 'Simpan' : 'Buat Rute'),
+                        child: isSaving
+                            ? const SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: Colors.white,
+                                ),
+                              )
+                            : const Text('Simpan Rute'),
                       ),
                     ),
                   ],
@@ -288,6 +374,49 @@ class _DataRuteScreenState extends State<DataRuteScreen> {
             ),
           ),
         ),
+      ),
+    );
+  }
+
+  void _confirmDeleteRoute(AdminRouteCorridorItem r) {
+    showDialog(
+      context: context,
+      builder: (dCtx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        title: const Text('Hapus Koridor Rute?', style: AdminTheme.headingL),
+        content: Text(
+          'Hapus ${r.tripsCount} jadwal pada koridor ${r.originCode} → ${r.destCode} dari tabel `train_schedules`?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dCtx),
+            child: const Text('Batal'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AdminTheme.error,
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () async {
+              Navigator.pop(dCtx);
+              for (final id in r.scheduleIds) {
+                await AdminService.deleteTrainSchedule(id: id);
+              }
+              await _loadRoutes();
+              if (!mounted) return;
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text(
+                    'Koridor ${r.originCode} → ${r.destCode} dihapus dari train_schedules.',
+                  ),
+                  backgroundColor: AdminTheme.deepNavy,
+                  behavior: SnackBarBehavior.floating,
+                ),
+              );
+            },
+            child: const Text('Hapus Rute'),
+          ),
+        ],
       ),
     );
   }
@@ -312,243 +441,162 @@ class _DataRuteScreenState extends State<DataRuteScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final query = _searchCtrl.text.toLowerCase();
+    final query = _searchCtrl.text.trim().toLowerCase();
     final filtered = _routes.where((r) {
-      final matchesSearch = r['code'].toString().toLowerCase().contains(query) ||
-          r['corridor'].toString().toLowerCase().contains(query) ||
-          r['origin'].toString().toLowerCase().contains(query) ||
-          r['dest'].toString().toLowerCase().contains(query);
+      final matchesSearch =
+          query.isEmpty ||
+          r.originCode.toLowerCase().contains(query) ||
+          r.originName.toLowerCase().contains(query) ||
+          r.destCode.toLowerCase().contains(query) ||
+          r.destName.toLowerCase().contains(query) ||
+          r.trainNames.any((n) => n.toLowerCase().contains(query));
       if (!matchesSearch) return false;
-      if (_selectedCorridor.startsWith('Semua')) return true;
-      return r['corridorCategory'] == _selectedCorridor;
+      if (_selectedRegion == 'Semua') return true;
+      return r.region.toLowerCase() == _selectedRegion.toLowerCase();
     }).toList();
 
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 32),
-      children: [
-        // Subheader Row
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Row(
-              children: [
-                Container(
-                  width: 6,
-                  height: 6,
-                  decoration: const BoxDecoration(
-                    color: AdminTheme.orange,
-                    shape: BoxShape.circle,
-                  ),
-                ),
-                const SizedBox(width: 6),
-                const Text(
-                  'SISTEM KONTROL GRAFIK PERJALANAN',
-                  style: TextStyle(
-                    fontSize: 9.5,
-                    fontWeight: FontWeight.w800,
-                    color: AdminTheme.textSecondary,
-                    letterSpacing: 0.8,
-                  ),
-                ),
-              ],
-            ),
-            const Text(
-              'Master Rute',
-              style: TextStyle(
-                fontSize: 10,
-                fontWeight: FontWeight.w700,
-                color: AdminTheme.deepNavy,
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 8),
+    final totalTrips = _routes.fold<int>(0, (sum, r) => sum + r.tripsCount);
 
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            const Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+    return RefreshIndicator(
+      onRefresh: _loadRoutes,
+      color: AdminTheme.orange,
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 32),
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Row(
                 children: [
-                  Text(
-                    'Manajemen Data Rute',
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w900,
-                      color: AdminTheme.textPrimary,
+                  Container(
+                    width: 6,
+                    height: 6,
+                    decoration: const BoxDecoration(
+                      color: AdminTheme.orange,
+                      shape: BoxShape.circle,
                     ),
                   ),
-                  SizedBox(height: 2),
-                  Text(
-                    '64 Koridor Rute KA Antarkota & Aglomerasi',
+                  const SizedBox(width: 6),
+                  const Text(
+                    'SUPABASE • TRAIN_SCHEDULES + STATIONS',
                     style: TextStyle(
-                      fontSize: 10.5,
+                      fontSize: 9.5,
+                      fontWeight: FontWeight.w800,
                       color: AdminTheme.textSecondary,
+                      letterSpacing: 0.6,
                     ),
                   ),
                 ],
               ),
-            ),
-            ElevatedButton.icon(
-              onPressed: () => _showAddEditRouteModal(),
-              icon: const Icon(Icons.add_rounded, size: 15),
-              label: const Text(
-                'Buat Rute',
-                style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800),
-              ),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AdminTheme.deepNavy,
-                foregroundColor: Colors.white,
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(10),
+              Text(
+                '${_routes.length} Koridor',
+                style: const TextStyle(
+                  fontSize: 10,
+                  fontWeight: FontWeight.w700,
+                  color: AdminTheme.deepNavy,
                 ),
-                elevation: 0,
               ),
-            ),
-          ],
-        ),
+            ],
+          ),
+          const SizedBox(height: 8),
 
-        const SizedBox(height: 12),
-
-        // KPI Counters (Rel Aktif 5.342 km, Peta Jalur Skematik Siap)
-        Row(
-          children: [
-            Expanded(
-              child: Container(
-                padding: const EdgeInsets.all(12),
-                decoration: AdminTheme.elevatedCardDecoration,
-                child: Row(
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Container(
-                      padding: const EdgeInsets.all(8),
-                      decoration: BoxDecoration(
-                        color: AdminTheme.deepNavy.withValues(alpha: 0.1),
-                        borderRadius: BorderRadius.circular(8),
+                    const Text(
+                      'Manajemen Data Rute',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w900,
+                        color: AdminTheme.textPrimary,
                       ),
-                      child: const Icon(Icons.straighten_rounded,
-                          size: 18, color: AdminTheme.deepNavy),
                     ),
-                    const SizedBox(width: 10),
-                    const Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'REL AKTIF',
-                          style: TextStyle(
-                            fontSize: 8.5,
-                            fontWeight: FontWeight.w800,
-                            color: AdminTheme.textMuted,
-                            letterSpacing: 0.5,
-                          ),
-                        ),
-                        SizedBox(height: 2),
-                        Text(
-                          '5.342 km',
-                          style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w900,
-                            color: AdminTheme.textPrimary,
-                          ),
-                        ),
-                      ],
+                    const SizedBox(height: 2),
+                    Text(
+                      '${_routes.length} Koridor Aktif • $totalTrips Perjalanan Terjadwal',
+                      style: const TextStyle(
+                        fontSize: 10.5,
+                        color: AdminTheme.textSecondary,
+                      ),
                     ),
                   ],
                 ),
               ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Container(
-                padding: const EdgeInsets.all(12),
-                decoration: AdminTheme.elevatedCardDecoration,
-                child: Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(8),
-                      decoration: BoxDecoration(
-                        color: AdminTheme.orange.withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: const Icon(Icons.map_outlined,
-                          size: 18, color: AdminTheme.orange),
-                    ),
-                    const SizedBox(width: 10),
-                    const Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'PETA JALUR',
-                          style: TextStyle(
-                            fontSize: 8.5,
-                            fontWeight: FontWeight.w800,
-                            color: AdminTheme.textMuted,
-                            letterSpacing: 0.5,
-                          ),
-                        ),
-                        SizedBox(height: 2),
-                        Text(
-                          'Skematik Siap',
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w900,
-                            color: AdminTheme.textPrimary,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
+              ElevatedButton.icon(
+                onPressed: _showCreateRouteModal,
+                icon: const Icon(Icons.add_rounded, size: 15),
+                label: const Text(
+                  'Buat Rute',
+                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800),
+                ),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AdminTheme.deepNavy,
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 10,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  elevation: 0,
                 ),
               ),
-            ),
-          ],
-        ),
+            ],
+          ),
 
-        const SizedBox(height: 12),
+          const SizedBox(height: 12),
 
-        // Search Bar
-        AdminSearchBar(
-          controller: _searchCtrl,
-          hintText: 'Cari rute atau lintasan...',
-          padding: EdgeInsets.zero,
-          onChanged: (_) => setState(() {}),
-        ),
+          AdminSearchBar(
+            controller: _searchCtrl,
+            hintText: 'Cari stasiun asal/tujuan atau nama kereta...',
+            padding: EdgeInsets.zero,
+            onChanged: (_) => setState(() {}),
+          ),
 
-        const SizedBox(height: 10),
+          const SizedBox(height: 10),
 
-        // Corridor Filters
-        AdminFilterChips(
-          options: _corridorFilters,
-          selected: _selectedCorridor,
-          padding: EdgeInsets.zero,
-          onSelected: (val) => setState(() => _selectedCorridor = val),
-        ),
+          AdminFilterChips(
+            options: _regionFilters,
+            selected: _selectedRegion,
+            padding: EdgeInsets.zero,
+            onSelected: (val) => setState(() => _selectedRegion = val),
+          ),
 
-        const SizedBox(height: 14),
+          const SizedBox(height: 14),
 
-        // Route Cards List or Empty State
-        if (filtered.isEmpty)
-          AdminEmptyState(
-            title: 'Rute Tidak Ditemukan',
-            description:
-                'Tidak ada data rute atau koridor yang sesuai dengan kata kunci "${_searchCtrl.text}" atau filter yang dipilih.',
-            onReset: () {
-              setState(() {
-                _searchCtrl.clear();
-                _selectedCorridor = 'Semua Jalur (64)';
-              });
-            },
-          )
-        else
-          ...filtered.map((route) => _buildRouteCard(route)),
-      ],
+          if (_isLoading)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 32),
+              child: Center(
+                child: CircularProgressIndicator(color: AdminTheme.deepNavy),
+              ),
+            )
+          else if (filtered.isEmpty)
+            AdminEmptyState(
+              title: 'Rute Tidak Ditemukan',
+              description:
+                  'Belum ada rute perjalanan yang cocok pada tabel `train_schedules`.',
+              onReset: () {
+                setState(() {
+                  _searchCtrl.clear();
+                  _selectedRegion = 'Semua';
+                });
+              },
+            )
+          else
+            ...filtered.map(_buildRouteCard),
+        ],
+      ),
     );
   }
 
-  Widget _buildRouteCard(Map<String, dynamic> r) {
-    final List<String> stops = List<String>.from(r['stops']);
-
+  Widget _buildRouteCard(AdminRouteCorridorItem r) {
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       decoration: AdminTheme.elevatedCardDecoration,
@@ -556,20 +604,22 @@ class _DataRuteScreenState extends State<DataRuteScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Top row: Code, Corridor, Track Type
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Row(
                 children: [
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 2,
+                    ),
                     decoration: BoxDecoration(
                       color: AdminTheme.deepNavy,
                       borderRadius: BorderRadius.circular(4),
                     ),
                     child: Text(
-                      r['code'],
+                      r.corridorKey,
                       style: const TextStyle(
                         fontSize: 9.5,
                         fontWeight: FontWeight.w900,
@@ -579,32 +629,89 @@ class _DataRuteScreenState extends State<DataRuteScreen> {
                   ),
                   const SizedBox(width: 6),
                   Text(
-                    r['corridor'],
+                    r.region.toUpperCase(),
                     style: const TextStyle(
-                      fontSize: 11,
+                      fontSize: 10.5,
                       fontWeight: FontWeight.w800,
                       color: AdminTheme.deepNavy,
                     ),
                   ),
                 ],
               ),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                decoration: BoxDecoration(
-                  color: AdminTheme.background,
-                  borderRadius: BorderRadius.circular(4),
-                  border: Border.all(color: AdminTheme.border),
+              Text(
+                '${r.tripsCount} Jadwal',
+                style: const TextStyle(
+                  fontSize: 10,
+                  fontWeight: FontWeight.w800,
+                  color: AdminTheme.orange,
                 ),
-                child: Row(
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Icon(Icons.alt_route, size: 11, color: AdminTheme.textSecondary),
-                    const SizedBox(width: 4),
                     Text(
-                      r['trackType'],
+                      r.originName,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w800,
+                        color: AdminTheme.textPrimary,
+                      ),
+                    ),
+                    Text(
+                      '${r.originCode} • ${r.originCity}',
+                      style: const TextStyle(
+                        fontSize: 10,
+                        color: AdminTheme.textMuted,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                child: Column(
+                  children: [
+                    Text(
+                      r.duration,
                       style: const TextStyle(
                         fontSize: 9.5,
                         fontWeight: FontWeight.w700,
-                        color: AdminTheme.textSecondary,
+                        color: AdminTheme.orange,
+                      ),
+                    ),
+                    const Icon(
+                      Icons.arrow_forward_rounded,
+                      size: 16,
+                      color: AdminTheme.deepNavy,
+                    ),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Text(
+                      r.destName,
+                      textAlign: TextAlign.end,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w800,
+                        color: AdminTheme.textPrimary,
+                      ),
+                    ),
+                    Text(
+                      '${r.destCode} • ${r.destCity}',
+                      textAlign: TextAlign.end,
+                      style: const TextStyle(
+                        fontSize: 10,
+                        color: AdminTheme.textMuted,
                       ),
                     ),
                   ],
@@ -612,123 +719,7 @@ class _DataRuteScreenState extends State<DataRuteScreen> {
               ),
             ],
           ),
-
-          const SizedBox(height: 12),
-
-          // Visual Route Timeline
-          Row(
-            children: [
-              // Origin
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    r['origin'],
-                    style: const TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w800,
-                      color: AdminTheme.textPrimary,
-                    ),
-                  ),
-                  Text(
-                    r['originCode'],
-                    style: const TextStyle(
-                      fontSize: 10,
-                      fontWeight: FontWeight.w600,
-                      color: AdminTheme.textMuted,
-                    ),
-                  ),
-                ],
-              ),
-
-              // Route Line with metrics
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 10),
-                  child: Column(
-                    children: [
-                      Text(
-                        '${r['distance']} • ${r['duration']}',
-                        style: const TextStyle(
-                          fontSize: 9.5,
-                          fontWeight: FontWeight.w700,
-                          color: AdminTheme.orange,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Row(
-                        children: [
-                          Container(
-                            width: 7,
-                            height: 7,
-                            decoration: const BoxDecoration(
-                              color: AdminTheme.deepNavy,
-                              shape: BoxShape.circle,
-                            ),
-                          ),
-                          Expanded(
-                            child: Container(
-                              height: 2,
-                              color: AdminTheme.border,
-                            ),
-                          ),
-                          Container(
-                            width: 5,
-                            height: 5,
-                            decoration: const BoxDecoration(
-                              color: AdminTheme.orange,
-                              shape: BoxShape.circle,
-                            ),
-                          ),
-                          Expanded(
-                            child: Container(
-                              height: 2,
-                              color: AdminTheme.border,
-                            ),
-                          ),
-                          Container(
-                            width: 7,
-                            height: 7,
-                            decoration: const BoxDecoration(
-                              color: AdminTheme.deepNavy,
-                              shape: BoxShape.circle,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-
-              // Destination
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Text(
-                    r['dest'],
-                    style: const TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w800,
-                      color: AdminTheme.textPrimary,
-                    ),
-                  ),
-                  Text(
-                    r['destCode'],
-                    style: const TextStyle(
-                      fontSize: 10,
-                      fontWeight: FontWeight.w600,
-                      color: AdminTheme.textMuted,
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-
-          const SizedBox(height: 12),
-
-          // Singgah (Stops)
+          const SizedBox(height: 10),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
             decoration: BoxDecoration(
@@ -738,7 +729,7 @@ class _DataRuteScreenState extends State<DataRuteScreen> {
             child: Row(
               children: [
                 const Text(
-                  'SINGGAH: ',
+                  'KERETA: ',
                   style: TextStyle(
                     fontSize: 9,
                     fontWeight: FontWeight.w800,
@@ -747,7 +738,7 @@ class _DataRuteScreenState extends State<DataRuteScreen> {
                 ),
                 Expanded(
                   child: Text(
-                    stops.join(' • '),
+                    r.trainNames.join(' • '),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
@@ -760,66 +751,44 @@ class _DataRuteScreenState extends State<DataRuteScreen> {
               ],
             ),
           ),
-
           const SizedBox(height: 10),
-
-          // Footer: Trips per day + Actions
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
-                '${r['tripsPerDay']} Perjalanan / Hari',
+                'Mulai ${AdminTheme.formatRupiah(r.minFare.toDouble())}',
                 style: const TextStyle(
-                  fontSize: 10.5,
-                  fontWeight: FontWeight.w700,
-                  color: AdminTheme.textPrimary,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w800,
+                  color: AdminTheme.deepNavy,
                 ),
               ),
-              Row(
-                children: [
-                  OutlinedButton.icon(
-                    onPressed: () {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text('Titik singgah rute ${r['code']}: ${stops.join(", ")}'),
-                          behavior: SnackBarBehavior.floating,
-                        ),
-                      );
-                    },
-                    icon: const Icon(Icons.pin_drop_outlined, size: 12),
-                    label: Text(
-                      'Titik Singgah (${stops.length})',
-                      style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700),
-                    ),
-                    style: OutlinedButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                      side: const BorderSide(color: AdminTheme.border),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      visualDensity: VisualDensity.compact,
-                    ),
+              OutlinedButton.icon(
+                onPressed: () => _confirmDeleteRoute(r),
+                icon: const Icon(
+                  Icons.delete_outline_rounded,
+                  size: 13,
+                  color: AdminTheme.error,
+                ),
+                label: const Text(
+                  'Hapus Rute',
+                  style: TextStyle(
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w700,
+                    color: AdminTheme.error,
                   ),
-                  const SizedBox(width: 8),
-                  ElevatedButton.icon(
-                    onPressed: () => _showAddEditRouteModal(route: r),
-                    icon: const Icon(Icons.edit_outlined, size: 12),
-                    label: const Text(
-                      'Edit Rute',
-                      style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800),
-                    ),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AdminTheme.deepNavy,
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      visualDensity: VisualDensity.compact,
-                      elevation: 0,
-                    ),
+                ),
+                style: OutlinedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
                   ),
-                ],
+                  side: const BorderSide(color: Color(0xFFFECACA)),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  visualDensity: VisualDensity.compact,
+                ),
               ),
             ],
           ),

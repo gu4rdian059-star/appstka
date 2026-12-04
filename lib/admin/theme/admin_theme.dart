@@ -244,11 +244,13 @@ abstract final class AdminTheme {
 
   /// Helper to create a configured InputDecoration with custom hints/icons
   static InputDecoration makeInputDecoration({
+    String? labelText,
     String? hintText,
     Widget? prefixIcon,
     Widget? suffixIcon,
   }) {
     return inputDecoration.copyWith(
+      labelText: labelText,
       hintText: hintText,
       prefixIcon: prefixIcon,
       suffixIcon: suffixIcon,

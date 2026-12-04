@@ -5,6 +5,7 @@ import '../orders/refund_screen.dart';
 import '../orders/order_detail_screen.dart';
 import '../intercity/antar_kota_screen.dart';
 import '../services/user_db_service.dart';
+import '../widgets/station_weather_card.dart';
 
 class MyTicketsScreen extends StatefulWidget {
   final bool embedded;
@@ -182,6 +183,7 @@ class _MyTicketsScreenState extends State<MyTicketsScreen> {
               );
               if (success && mounted) {
                 await _loadTickets();
+                if (!mounted) return;
                 setState(() => _activeTab = 1); // Beralih ke tab Riwayat Tiket
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(
@@ -1203,7 +1205,17 @@ class _MyTicketsScreenState extends State<MyTicketsScreen> {
                         ),
                       ),
 
-                      const SizedBox(height: 18),
+                      const SizedBox(height: 12),
+
+                      // Prakiraan Cuaca Stasiun Asal & Tujuan (Open-Meteo GET API)
+                      RouteWeatherSummaryCard(
+                        originCode: ticket.originCode,
+                        originName: ticket.originName,
+                        destCode: ticket.destCode,
+                        destName: ticket.destName,
+                      ),
+
+                      const SizedBox(height: 16),
 
                       // Tombol Unduh Tiket
                       SizedBox(

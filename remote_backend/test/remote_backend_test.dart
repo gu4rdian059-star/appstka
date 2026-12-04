@@ -70,6 +70,34 @@ void main() {
         );
       }
 
+      // 2a. Mock Open-Meteo Forecast GET API
+      if (host == 'api.open-meteo.com') {
+        return http.Response(
+          jsonEncode({
+            'current': {
+              'time': '2026-12-04T09:00',
+              'temperature_2m': 29.4,
+              'relative_humidity_2m': 72,
+              'apparent_temperature': 32.1,
+              'weather_code': 61,
+              'wind_speed_10m': 11.2,
+            },
+            'hourly': {
+              'time': [
+                '2026-12-04T09:00',
+                '2026-12-04T10:00',
+                '2026-12-04T11:00',
+              ],
+              'temperature_2m': [29.4, 30.0, 28.5],
+              'precipitation_probability': [65, 70, 40],
+              'weather_code': [61, 63, 2],
+            },
+          }),
+          200,
+          headers: {'content-type': 'application/json; charset=utf-8'},
+        );
+      }
+
       // 2. Mock Brevo Transactional Email API
       if (host == 'api.brevo.com') {
         if (simulateBrevoFailure) {
@@ -646,6 +674,38 @@ void main() {
       );
       expect(res.status, equals(500));
       expect(res.json['error'], equals('INTERNAL_SERVER_ERROR'));
+    });
+  });
+
+  group('8. Station Weather Open-Meteo Proxy & Cache', () {
+    test('Rejects invalid coordinates with 400 BAD_REQUEST', () async {
+      final bad = await sendJsonRequest(
+        method: 'GET',
+        path: '/api/weather?lat=999&lng=106.8',
+      );
+      expect(bad.status, equals(400));
+    });
+
+    test('GET /api/weather normalizes Open-Meteo forecast and caches (MISS then HIT)', () async {
+      final first = await sendJsonRequest(
+        method: 'GET',
+        path: '/api/weather?lat=-6.1767&lng=106.8307&station_code=GMR&station_name=Gambir',
+      );
+      expect(first.status, equals(200));
+      expect(first.headers['x-tka-cache'], equals(['MISS']));
+      expect(first.json['success'], isTrue);
+      expect(first.json['station_code'], equals('GMR'));
+      expect(first.json['condition_label'], equals('Hujan Ringan'));
+      expect(first.json['rain_warning'], isTrue);
+      expect((first.json['hourly_preview'] as List).length, equals(3));
+
+      final second = await sendJsonRequest(
+        method: 'GET',
+        path: '/api/weather?lat=-6.1767&lng=106.8307&station_code=GMR&station_name=Gambir',
+      );
+      expect(second.status, equals(200));
+      expect(second.headers['x-tka-cache'], equals(['HIT']));
+      expect(second.json['from_cache'], isTrue);
     });
   });
 }

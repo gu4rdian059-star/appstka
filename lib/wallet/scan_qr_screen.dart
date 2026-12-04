@@ -356,11 +356,12 @@ class _ScanQrScreenState extends State<ScanQrScreen>
                   ),
                 ),
                 onPressed: () async {
+                  final navigator = Navigator.of(ctx);
                   final sm = ScaffoldMessenger.of(context);
                   if (balance >= amount) {
                     await SessionService.setUserBalance(balance - amount);
                     if (!mounted) return;
-                    Navigator.pop(ctx);
+                    if (ctx.mounted) navigator.pop();
                     sm.showSnackBar(
                       SnackBar(
                         content: Text(
